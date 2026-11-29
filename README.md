@@ -2,7 +2,7 @@
 
 Large-scale batch (Spark + Delta on MinIO) and real-time OLAP (Kafka + ClickHouse) analytics on public Lichess data.
 
-> Status: Phase 1 complete: download → chunk → bronze with exact reconciliation; baseline 37,400 games/s (see `docs/benchmark.md`). Next: Phase 2, silver.
+> Status: Phase 2 complete: all 48 months of 2013–2016 (123,542,580 games) processed by the Prefect backfill; every month reconciles and matches Lichess's published count (`docs/reconciliation.md`). Next: Phase 3, warehouse and dashboards.
 
 ## Phase 0 gate
 | Check | Result |
