@@ -140,8 +140,8 @@ month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> s
 	@$(MAKE) --no-print-directory annotations M=$(M) PROFILES="lake spark olap"
 	@$(MAKE) --no-print-directory maintenance M=$(M) PROFILES="lake spark olap"
 
-backfill: ## Backfill: make backfill FROM=2013-01 TO=2016-12 (Phase 2)
-	@echo "not implemented yet" && exit 1
+backfill: ## Prefect backfill, one month at a time, skips complete months: make backfill FROM=2013-01 TO=2016-12
+	uv run python -m flows.pipeline --from $(FROM) --to $(TO)
 
 live: ## Start live collectors (Phase 4)
 	@echo "not implemented yet" && exit 1
