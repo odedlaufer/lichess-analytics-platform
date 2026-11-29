@@ -11,7 +11,6 @@ import argparse
 import hashlib
 import logging
 import os
-import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -19,11 +18,10 @@ from pathlib import Path
 
 import httpx
 
+from ops.months import validate_month
 from ops.runs import RunRecorder, default_sink
 
 BASE_URL = "https://database.lichess.org/standard"
-FIRST_MONTH = "2013-01"
-MONTH_RE = re.compile(r"^20\d{2}-(0[1-9]|1[0-2])$")
 CHUNK_BYTES = 1 << 20
 PROGRESS_EVERY_BYTES = 256 << 20
 RATE_LIMIT_WAIT_S = 60.0
@@ -42,12 +40,6 @@ class DownloadResult:
     sha256: str
     size_bytes: int
     skipped: bool
-
-
-def validate_month(month: str) -> str:
-    if not MONTH_RE.match(month) or month < FIRST_MONTH:
-        raise ValueError(f"month must be YYYY-MM and >= {FIRST_MONTH}, got {month!r}")
-    return month
 
 
 def file_name(month: str) -> str:

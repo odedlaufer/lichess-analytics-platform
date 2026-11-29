@@ -31,7 +31,8 @@ from typing import BinaryIO, Protocol
 import zstandard
 from boto3.s3.transfer import TransferConfig
 
-from ingest.download import file_name, sha256_file, validate_month
+from ingest.download import file_name, sha256_file
+from ops.months import validate_month
 from ops.runs import RunRecorder, default_sink
 
 GAME_START = b"[Event "

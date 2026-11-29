@@ -14,8 +14,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from ingest.download import validate_month
 from ops.clickhouse import ClickHouseHTTP
+from ops.months import validate_month
 
 STAGES = ("download", "chunk", "bronze")
 PROFILES = "lake spark olap"
