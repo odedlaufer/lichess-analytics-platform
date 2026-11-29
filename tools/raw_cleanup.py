@@ -13,9 +13,9 @@ import sys
 
 from mypy_boto3_s3 import S3Client
 
-from ingest.download import validate_month
 from ingest.s3 import make_s3_client
 from ops.clickhouse import ClickHouseHTTP
+from ops.months import validate_month
 from ops.runs import RunRecorder, default_sink
 
 

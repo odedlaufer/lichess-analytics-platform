@@ -123,6 +123,20 @@ raw-cleanup: ## Delete a month's raw chunks once bronze reconciled: make raw-cle
 recon-report: ## Reconciliation per month vs Lichess published counts: make recon-report FROM=2013-01 TO=2016-12
 	uv run python -m tools.recon_report --from $(FROM) --to $(TO)
 
+bronze-retire: preflight ## Delete bronze of done months (silver reconciled, annotations ok): make bronze-retire FROM=2013-01 TO=2016-12 (or M=)
+	$(COMPOSE) run --rm spark-submit spark/jobs/retire.py --from $(or $(FROM),$(M)) --to $(or $(TO),$(M)) --timeout-min $(TIMEOUT_MIN)
+
+lake-compact: ## Make SeaweedFS reclaim deleted space now (volumes with > 20% garbage)
+	@# weed shell needs the cluster lock for commands that change volumes
+	docker compose --profile lake exec -T seaweedfs sh -c 'printf "lock\nvolume.vacuum -garbageThreshold 0.2\nunlock\n" | weed shell'
+
+destroy: ## Delete ALL of this project's data: containers, volumes, images, data/ (asks to confirm)
+	@read -p "Type 'lichess' to delete every container, volume and image of this project and data/: " a; \
+		[ "$$a" = lichess ] || { echo aborted; exit 1; }
+	docker compose $(addprefix --profile ,$(ALL_PROFILES)) --profile tools down -v --rmi all --remove-orphans
+	rm -rf data
+	@echo "destroyed. Rebuild: make up-all && make backfill FROM=2013-01 TO=2016-12"
+
 profile-bronze: ## Profile bronze headers for a month (evidence for silver rules): make profile-bronze M=2013-01
 	$(COMPOSE) run --rm spark-submit spark/jobs/profile_bronze.py --month $(M)
 
@@ -133,7 +147,7 @@ test-spark: ## Spark job tests in the Spark image (local mode, local files)
 			--master 'local[2]' --conf spark.eventLog.enabled=false $$t || exit 1; \
 	done
 
-month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> silver -> annotations -> maintenance): make month M=2016-01
+month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> silver -> annotations -> bronze-retire -> maintenance): make month M=2016-01
 	@test -n "$(M)" || (echo "usage: make month M=YYYY-MM" && exit 1)
 	@$(MAKE) --no-print-directory download M=$(M)
 	@$(MAKE) --no-print-directory chunk M=$(M)
@@ -141,6 +155,7 @@ month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> s
 	@$(MAKE) --no-print-directory raw-cleanup M=$(M)
 	@$(MAKE) --no-print-directory silver M=$(M) PROFILES="lake spark olap"
 	@$(MAKE) --no-print-directory annotations M=$(M) PROFILES="lake spark olap"
+	@$(MAKE) --no-print-directory bronze-retire M=$(M) PROFILES="lake spark olap"
 	@$(MAKE) --no-print-directory maintenance M=$(M) PROFILES="lake spark olap"
 
 backfill: ## Prefect backfill, one month at a time, skips complete months: make backfill FROM=2013-01 TO=2016-12

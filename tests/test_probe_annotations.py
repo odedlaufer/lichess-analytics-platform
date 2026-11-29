@@ -1,4 +1,4 @@
-from tools.probe_annotations import months_between
+from ops.months import months_between
 
 
 def test_months_between_crosses_year() -> None:

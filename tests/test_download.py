@@ -13,8 +13,8 @@ from ingest.download import (
     download_month,
     file_name,
     parse_sha256sums,
-    validate_month,
 )
+from ops.months import validate_month
 
 MONTH = "2013-01"
 NAME = file_name(MONTH)

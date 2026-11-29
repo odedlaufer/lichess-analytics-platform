@@ -16,11 +16,19 @@ from typing import Any
 
 from prefect import flow, get_run_logger, task
 
-from ingest.download import validate_month
 from ops.clickhouse import ClickHouseHTTP
-from tools.probe_annotations import months_between
+from ops.months import months_between, validate_month
 
-STAGES = ("download", "chunk", "bronze", "raw-cleanup", "silver", "annotations", "maintenance")
+STAGES = (
+    "download",
+    "chunk",
+    "bronze",
+    "raw-cleanup",
+    "silver",
+    "annotations",
+    "bronze-retire",
+    "maintenance",
+)
 NETWORK_STAGES = {"download"}
 COMPLETE_JOBS = ("bronze", "silver", "annotations", "maintenance")
 PROFILES = "lake spark olap"

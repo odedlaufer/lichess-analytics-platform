@@ -9,6 +9,7 @@ def test_stage_order() -> None:
         "raw-cleanup",
         "silver",
         "annotations",
+        "bronze-retire",
         "maintenance",
     )
 

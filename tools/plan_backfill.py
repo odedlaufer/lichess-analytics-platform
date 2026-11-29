@@ -15,7 +15,7 @@ import time
 import httpx
 
 from ingest.download import BASE_URL, USER_AGENT, file_name
-from tools.probe_annotations import months_between
+from ops.months import months_between
 
 PROCESS_S_PER_MIB = 0.48
 FIXED_S_PER_MONTH = 90.0

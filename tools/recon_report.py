@@ -13,8 +13,8 @@ import sys
 from typing import Any
 
 from ops.clickhouse import ClickHouseHTTP
+from ops.months import months_between
 from tools.lichess_counts import fetch_counts
-from tools.probe_annotations import months_between
 
 STAGES = ("source", "bronze", "silver")
 

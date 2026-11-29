@@ -15,20 +15,12 @@ import time
 import httpx
 import zstandard
 
-from ingest.download import BASE_URL, USER_AGENT, file_name, validate_month
+from ingest.download import BASE_URL, USER_AGENT, file_name
+from ops.months import months_between
 
 PROBE_BYTES = 2 << 20
 CLK = re.compile(r"\[%clk [^\]]+\]")
 EVAL = re.compile(r"\[%eval [^\]]+\]")
-
-
-def months_between(start: str, end: str) -> list[str]:
-    y, m = map(int, validate_month(start).split("-"))
-    out = []
-    while f"{y:04d}-{m:02d}" <= validate_month(end):
-        out.append(f"{y:04d}-{m:02d}")
-        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
-    return out
 
 
 def probe(client: httpx.Client, month: str) -> dict[str, object]:
