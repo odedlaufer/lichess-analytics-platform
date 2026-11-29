@@ -48,3 +48,16 @@ Fix:
 - `-s3/-filer/-volume.concurrentUploadLimitMB=64`
 - chunk uploads with `max_concurrency=2`, 16 MiB parts
 - `-master.telemetry=false` (it reports usage once 10 GiB are stored)
+
+## Incident: no writable volume for the lake (2026-11-29)
+A plain-Parquet write failed with HTTP 500. SeaweedFS logged `failed to find writable volumes
+for collection: lake`. `volume.list` showed the cause: `weed server` defaults to 8 volumes;
+its default collection created 7 almost-empty volumes at start-up, so the whole `lake`
+collection lived in one volume, which had reached the 30 GB volume size limit (32.2 GB, 4.4 GB
+of it deleted but not yet reclaimed, below the 30% garbage threshold).
+
+Fix (flag names read from the 4.54 binary):
+- `-volume.max=0`: as many volumes as fit the disk
+- `-master.volumeSizeLimitMB=1024`: 1 GB volumes (more of them, cheaper garbage collection)
+- `-master.garbageThreshold=0.2`: reclaim deleted space sooner; not lower, because compacting
+  the existing 32 GB volume needs as much free disk again

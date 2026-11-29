@@ -114,6 +114,12 @@ preflight: ## Check the machine can run a Spark job (no other projects, memory, 
 maintenance: preflight ## OPTIMIZE/Z-ORDER/VACUUM for a month: make maintenance M=2016-01 PROFILES="lake spark olap"
 	$(COMPOSE) run --rm spark-submit spark/jobs/maintenance.py --month $(M) --timeout-min $(TIMEOUT_MIN)
 
+codec-probe: preflight ## Parquet codec sizes for a month on the cluster: make codec-probe M=2016-01 [TABLE=bronze/games_raw]
+	$(COMPOSE) run --rm spark-submit spark/jobs/codec_probe.py --month $(M) --table $(or $(TABLE),bronze/games_raw)
+
+raw-cleanup: ## Delete a month's raw chunks once bronze reconciled: make raw-cleanup M=2016-01
+	uv run python -m tools.raw_cleanup --month $(M)
+
 profile-bronze: ## Profile bronze headers for a month (evidence for silver rules): make profile-bronze M=2013-01
 	$(COMPOSE) run --rm spark-submit spark/jobs/profile_bronze.py --month $(M)
 
@@ -129,6 +135,7 @@ month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> s
 	@$(MAKE) --no-print-directory download M=$(M)
 	@$(MAKE) --no-print-directory chunk M=$(M)
 	@$(MAKE) --no-print-directory bronze M=$(M) PROFILES="lake spark olap"
+	@$(MAKE) --no-print-directory raw-cleanup M=$(M)
 	@$(MAKE) --no-print-directory silver M=$(M) PROFILES="lake spark olap"
 	@$(MAKE) --no-print-directory annotations M=$(M) PROFILES="lake spark olap"
 	@$(MAKE) --no-print-directory maintenance M=$(M) PROFILES="lake spark olap"

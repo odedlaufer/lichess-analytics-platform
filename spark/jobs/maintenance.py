@@ -5,6 +5,8 @@
   change in the table history already was that Z-ORDER (idempotent reruns).
 - Other month-partitioned tables: OPTIMIZE (bin-packing) only if the month has more than one
   file and they average under SMALL_FILE_MIB; rewriting healthy files gains nothing.
+  bronze is never compacted: it is read once by silver and once by annotations, and a
+  rewrite keeps a full duplicate for the 7-day retention (ADR-013).
 - VACUUM every table with 7-day retention (168 h, Delta's default safety minimum).
 
 Per table and month: files and bytes before/after; plus a selective silver query (one day,
@@ -26,6 +28,7 @@ from spark.jobs.guard import DEFAULT_TIMEOUT_MIN, JobGuard
 from spark.jobs.lake import DEFAULT_LAKE_ROOT, stage_metrics, table_path
 
 SMALL_FILE_MIB = 128
+NEVER_COMPACT = {("bronze", "games_raw")}
 RETAIN_HOURS = 168
 ZORDER = {("silver", "games"): ("played_at", "eco")}
 TABLES = [
@@ -134,7 +137,12 @@ def run(spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT) -> dict[
         if zorder and before["files"] and already_zordered(spark, path, month):
             action = "skip: already z-ordered"
         elif before["files"] and (
-            zorder or (before["files"] > 1 and before["avg_mib"] < SMALL_FILE_MIB)
+            zorder
+            or (
+                (layer, name) not in NEVER_COMPACT
+                and before["files"] > 1
+                and before["avg_mib"] < SMALL_FILE_MIB
+            )
         ):
             sql = f"OPTIMIZE delta.`{path}` WHERE month = '{month}'"
             if zorder:
