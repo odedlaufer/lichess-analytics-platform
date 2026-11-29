@@ -143,6 +143,15 @@ ch-load: ## Load a month of silver into core.fct_games with DQ-12 reconciliation
 load-warehouse: ## Prefect: load silver months into ClickHouse, skips loaded months: make load-warehouse FROM=2013-01 TO=2016-12
 	uv run python -m flows.warehouse --from $(FROM) --to $(TO)
 
+sqlmesh-test: ## SQLMesh unit tests (on ClickHouse)
+	cd sqlmesh && uv run sqlmesh test
+
+sqlmesh-dev: ## SQLMesh: plan and apply in the dev environment (FR-SM4)
+	cd sqlmesh && uv run sqlmesh plan dev --auto-apply --no-prompts
+
+sqlmesh-prod: ## SQLMesh: promote to prod (virtual: unchanged models are not recomputed)
+	cd sqlmesh && uv run sqlmesh plan --auto-apply --no-prompts
+
 profile-bronze: ## Profile bronze headers for a month (evidence for silver rules): make profile-bronze M=2013-01
 	$(COMPOSE) run --rm spark-submit spark/jobs/profile_bronze.py --month $(M)
 

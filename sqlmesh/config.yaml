@@ -1,0 +1,29 @@
+# SQLMesh: transformations on ClickHouse, state in Postgres (FR-SM5: ClickHouse cannot hold state).
+gateways:
+  local:
+    connection:
+      type: clickhouse
+      host: localhost
+      port: "{{ env_var('CLICKHOUSE_HTTP_PORT', '28123') }}"
+      username: "{{ env_var('CLICKHOUSE_USER') }}"
+      password: "{{ env_var('CLICKHOUSE_PASSWORD') }}"
+    # Unit tests run on ClickHouse: the models use ClickHouse functions (maxIf, argMaxIf).
+    test_connection:
+      type: clickhouse
+      host: localhost
+      port: "{{ env_var('CLICKHOUSE_HTTP_PORT', '28123') }}"
+      username: "{{ env_var('CLICKHOUSE_USER') }}"
+      password: "{{ env_var('CLICKHOUSE_PASSWORD') }}"
+    state_connection:
+      type: postgres
+      host: localhost
+      port: "{{ env_var('POSTGRES_PORT', '25432') }}"
+      user: sqlmesh
+      password: "{{ env_var('SQLMESH_DB_PASSWORD') }}"
+      database: sqlmesh_state
+
+default_gateway: local
+
+model_defaults:
+  dialect: clickhouse
+  start: '2013-01-01'

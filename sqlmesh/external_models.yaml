@@ -1,0 +1,30 @@
+# Tables SQLMesh reads but does not manage (created by clickhouse/ddl and the loader).
+- name: core.fct_games
+  description: Unified games fact (dump + live), ReplacingMergeTree(version). See ADR-003/004.
+  columns:
+    game_id: String
+    month: LowCardinality(String)
+    played_at: DateTime64(3, 'UTC')
+    speed: LowCardinality(String)
+    base_s: Nullable(UInt32)
+    increment_s: Nullable(UInt32)
+    white: String
+    black: String
+    white_elo: Nullable(UInt16)
+    black_elo: Nullable(UInt16)
+    white_rating_diff: Nullable(Int16)
+    black_rating_diff: Nullable(Int16)
+    white_title: LowCardinality(Nullable(String))
+    black_title: LowCardinality(Nullable(String))
+    result: LowCardinality(String)
+    termination: LowCardinality(String)
+    tournament_id: Nullable(String)
+    eco: LowCardinality(String)
+    opening_family: LowCardinality(String)
+    opening_variation: LowCardinality(Nullable(String))
+    ply_count: UInt16
+    has_clock: Bool
+    has_eval: Bool
+    source: LowCardinality(String)
+    version: UInt8
+    loaded_at: DateTime64(3, 'UTC')
