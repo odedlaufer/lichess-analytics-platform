@@ -1,0 +1,89 @@
+# FR-SM2: dim_players from three hand-made games (expected values worked out by hand).
+test_dim_players:
+  model: core.dim_players
+  inputs:
+    core.games:
+      rows:
+        - &game
+          game_id: g1
+          month: '2016-01'
+          played_at: '2016-01-01 10:00:00'
+          speed: blitz
+          base_s: 300
+          increment_s: 0
+          white: alice
+          black: bob
+          white_elo: 1500
+          black_elo: 1600
+          white_rating_diff: 10
+          black_rating_diff: -10
+          white_title: null
+          black_title: GM
+          result: 1-0
+          termination: Normal
+          tournament_id: null
+          eco: B90
+          opening_family: Sicilian Defense
+          opening_variation: null
+          ply_count: 40
+          has_clock: false
+          has_eval: false
+          source: dump
+          version: 2
+          loaded_at: '2026-11-29 00:00:00'
+        # bob is White now and has no title in this game: his latest *non-null* title stays GM
+        - <<: *game
+          game_id: g2
+          played_at: '2016-01-05 10:00:00'
+          white: bob
+          black: alice
+          white_elo: 1650
+          black_elo: 1550
+          black_title: null
+        - <<: *game
+          game_id: g3
+          played_at: '2016-01-09 10:00:00'
+          speed: bullet
+          white: alice
+          black: carol
+          white_elo: 1700
+          black_elo: 1400
+          black_title: null
+  outputs:
+    query:
+      rows:
+        # alice: blitz 1500 (g1), 1550 (g2) -> 1550; bullet 1700 (g3); never titled
+        - player: alice
+          first_seen: '2016-01-01 10:00:00'
+          last_seen: '2016-01-09 10:00:00'
+          games: 3
+          peak_ultrabullet: null
+          peak_bullet: 1700
+          peak_blitz: 1550
+          peak_rapid: null
+          peak_classical: null
+          peak_correspondence: null
+          title: null
+        # bob: blitz 1600 (g1), 1650 (g2) -> 1650; title GM from g1
+        - player: bob
+          first_seen: '2016-01-01 10:00:00'
+          last_seen: '2016-01-05 10:00:00'
+          games: 2
+          peak_ultrabullet: null
+          peak_bullet: null
+          peak_blitz: 1650
+          peak_rapid: null
+          peak_classical: null
+          peak_correspondence: null
+          title: GM
+        - player: carol
+          first_seen: '2016-01-09 10:00:00'
+          last_seen: '2016-01-09 10:00:00'
+          games: 1
+          peak_ultrabullet: null
+          peak_bullet: 1400
+          peak_blitz: null
+          peak_rapid: null
+          peak_classical: null
+          peak_correspondence: null
+          title: null
