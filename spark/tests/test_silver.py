@@ -54,7 +54,8 @@ GAMES: dict[str, tuple[dict[str, Any], str]] = {
     "prevday1": ({"UTCDate": "2015.12.31", "UTCTime": "23:59:00"}, "1. e4 1-0"),
     "noopvar1": ({"Opening": "Van't Kruijs Opening", "WhiteTitle": "GM"}, "1. e3 1-0"),
     # rejects
-    "badres01": ({"Result": "*"}, "1. e4 *"),
+    "noresult": ({"Result": "*", "Termination": "Abandoned"}, "1. e4 *"),
+    "badres01": ({"Result": "*"}, "1. e4 *"),  # "*" with Termination Normal
     "badeco01": ({"ECO": "Z99"}, "1. e4 1-0"),
     "badtc001": ({"TimeControl": "abc"}, "1. e4 1-0"),
     "eloout01": ({"BlackElo": "99999"}, "1. e4 1-0"),
@@ -99,7 +100,7 @@ def main() -> None:
         print("RESULT", result)
 
         check("reconciled", result["reconciled"])
-        check("silver rows = 9", result["silver_rows"] == 9)
+        check("silver rows = 10", result["silver_rows"] == 10)
         check(
             "quarantine rules",
             result["quarantine_by_rule"]
@@ -189,7 +190,8 @@ def main() -> None:
         )
 
         again = silver.run(spark, MONTH, root)
-        check("rerun idempotent", (again["silver_rows"], again["quarantine_rows"]) == (9, 8))
+        check("no-result game kept", s["noresult"]["result"] == "*")
+        check("rerun idempotent", (again["silver_rows"], again["quarantine_rows"]) == (10, 8))
         print("TEST ALL PASSED")
     finally:
         spark.stop()

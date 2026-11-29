@@ -33,3 +33,12 @@ quarantine 0.2–0.5% of every month and fail DQ-08 (≥ 99.99%) by design.
 - **ANSI mode** (Spark 4 default): all conversions use `try_cast` / `try_to_timestamp`.
 - Silver does not store movetext; annotation jobs read it from bronze by `game_id`.
 - Pandera schema contract on the silver output and DQ-07 header drift: Phase 2.2.
+
+## Addendum (2026-11-27): `Result "*"` from 2017-04
+Silver on 2017-04 quarantined 3,323 games (0.03%) as `invalid_result`, failing DQ-08
+(99.971% < 99.99%). All of them have `Result "*"` (PGN: no result) and every one has a
+matching termination: `Abandoned` (2,451) or `Unterminated` (872, correspondence games still
+running at dump time). Absent in 2013-01 and 2016-01.
+
+Decision: `*` is valid only with Termination `Abandoned` or `Unterminated`; any other `*`
+stays `invalid_result`. Marts treat `*` as "no outcome" (excluded from win/draw rates).

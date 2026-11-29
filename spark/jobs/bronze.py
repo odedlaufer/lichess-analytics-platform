@@ -22,6 +22,7 @@ from pyspark.sql import Column, DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
 from ops.runs import RunRecorder, default_sink
+from spark.jobs.guard import DEFAULT_TIMEOUT_MIN, JobGuard
 from spark.jobs.lake import DEFAULT_LAKE_ROOT, read_manifest, stage_metrics, table_path
 
 RECORD_SEP = "\n[Event "
@@ -166,12 +167,14 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--month", required=True)
     parser.add_argument("--lake-root", default=DEFAULT_LAKE_ROOT)
+    parser.add_argument("--timeout-min", type=float, default=DEFAULT_TIMEOUT_MIN)
     args = parser.parse_args()
 
     spark = SparkSession.builder.appName(f"bronze-{args.month}").getOrCreate()
     with RunRecorder("bronze", args.month, default_sink()) as rec:
         try:
-            result = run(spark, args.month, args.lake_root)
+            with JobGuard(spark, f"bronze-{args.month}", args.timeout_min):
+                result = run(spark, args.month, args.lake_root)
             print("BRONZE " + json.dumps(result))
             rec.set(
                 rows_in=result["manifest_games"],

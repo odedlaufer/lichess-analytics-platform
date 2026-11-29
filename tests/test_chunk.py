@@ -2,6 +2,7 @@
 
 import json
 import random
+import struct
 from pathlib import Path
 
 import pytest
@@ -150,3 +151,25 @@ def test_peak_local_counts_only_this_month(tmp_path: Path, source: tuple[Path, b
     m = chunk_month(MONTH, src, LocalSink(tmp_path / "lake"), work_dir=tmp_path)
 
     assert m.source_bytes < m.peak_local_bytes < m.source_bytes + 1_000_000
+
+
+def test_pzstd_style_multi_frame_source(tmp_path: Path) -> None:
+    """Skippable frame + data frame, repeated (the layout of recent Lichess files)."""
+    raw = make_pgn(300)
+    games = raw.split(b"\n\n[Event ")
+    parts = [games[0]] + [b"[Event " + g for g in games[1:]]
+    third = len(parts) // 3
+    pieces = [parts[:third], parts[third : 2 * third], parts[2 * third :]]
+    frames = [b"\n\n".join(p) + (b"\n\n" if i < 2 else b"") for i, p in enumerate(pieces)]
+    assert b"".join(frames) == raw
+    skippable = struct.pack("<II", 0x184D2A50, 4) + b"\0" * 4
+    c = zstandard.ZstdCompressor()
+    src = tmp_path / "downloads" / "pzstd.pgn.zst"
+    src.parent.mkdir()
+    src.write_bytes(b"".join(skippable + c.compress(f) for f in frames))
+
+    m = chunk_month(MONTH, src, LocalSink(tmp_path / "lake"), work_dir=tmp_path, target_bytes=5_000)
+
+    assert m.games_total == 300
+    joined = b"".join(_decompress(tmp_path / "lake" / c.key) for c in m.chunks)
+    assert joined == raw

@@ -24,11 +24,14 @@ from ops.clickhouse import ClickHouseHTTP
 from ops.dq import dq_row, header_drift, previous_header_keys
 from ops.runs import RunRecorder, default_sink
 from spark.jobs.contracts import contract_errors
+from spark.jobs.guard import DEFAULT_TIMEOUT_MIN, JobGuard
 from spark.jobs.lake import DEFAULT_LAKE_ROOT, stage_metrics, table_path
 
 PARSE_SUCCESS_MIN = 0.9999
 ELO_MIN, ELO_MAX = 400, 3500
 RESULTS = ("1-0", "0-1", "1/2-1/2")
+# "*" = no result (PGN). Valid only for games that ended without one (ADR-008 addendum).
+NO_RESULT_TERMINATIONS = ("Abandoned", "Unterminated")
 ECO_RE = r"^([A-E]\d{2}|\?)$"
 TIME_CONTROL_RE = r"^(\d+)\+(\d+)$"
 TOURNAMENT_RE = r"tournament/([A-Za-z0-9]+)$"
@@ -92,7 +95,14 @@ def transform(bronze: DataFrame, month: str) -> DataFrame:
     reject = F.coalesce(
         F.when(F.trim(F.coalesce(h["White"], F.lit(""))) == "", "missing_player"),
         F.when(F.trim(F.coalesce(h["Black"], F.lit(""))) == "", "missing_player"),
-        F.when(~F.coalesce(h["Result"].isin(*RESULTS), F.lit(False)), "invalid_result"),
+        F.when(
+            ~F.coalesce(
+                h["Result"].isin(*RESULTS)
+                | ((h["Result"] == "*") & h["Termination"].isin(*NO_RESULT_TERMINATIONS)),
+                F.lit(False),
+            ),
+            "invalid_result",
+        ),
         F.when(~F.coalesce(h["ECO"].rlike(ECO_RE), F.lit(False)), "invalid_eco"),
         F.when(
             ~(F.coalesce(tc.rlike(TIME_CONTROL_RE), F.lit(False)) | (tc == "-")),
@@ -251,13 +261,15 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--month", required=True)
     parser.add_argument("--lake-root", default=DEFAULT_LAKE_ROOT)
+    parser.add_argument("--timeout-min", type=float, default=DEFAULT_TIMEOUT_MIN)
     args = parser.parse_args()
 
     spark = SparkSession.builder.appName(f"silver-{args.month}").getOrCreate()
     sink = default_sink()
     with RunRecorder("silver", args.month, sink) as rec:
         try:
-            result = run(spark, args.month, args.lake_root)
+            with JobGuard(spark, f"silver-{args.month}", args.timeout_min):
+                result = run(spark, args.month, args.lake_root)
             print("SILVER " + json.dumps(result))
             rec.set(
                 rows_in=result["bronze_rows"],
