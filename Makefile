@@ -94,15 +94,22 @@ download: ## Download + verify one month: make download M=2013-01
 chunk: ## Chunk a downloaded month into the lake: make chunk M=2013-01 [KEEP=1] [TARGET_MB=256]
 	uv run python -m ingest.chunk --month $(M) --target-mb $(or $(TARGET_MB),256) $(if $(KEEP),--keep-download,)
 
-bronze: ## Bronze job on the cluster: make bronze M=2013-01 PROFILES="lake spark olap"
-	$(COMPOSE) run --rm spark-submit spark/jobs/bronze.py --month $(M)
+bronze: preflight ## Bronze job on the cluster: make bronze M=2013-01 PROFILES="lake spark olap"
+	$(COMPOSE) run --rm spark-submit spark/jobs/bronze.py --month $(M) --timeout-min $(TIMEOUT_MIN)
 
-silver: ## Silver job on the cluster: make silver M=2013-01 PROFILES="lake spark olap"
-	$(COMPOSE) run --rm spark-submit spark/jobs/silver.py --month $(M)
+silver: preflight ## Silver job on the cluster: make silver M=2013-01 PROFILES="lake spark olap"
+	$(COMPOSE) run --rm spark-submit spark/jobs/silver.py --month $(M) --timeout-min $(TIMEOUT_MIN)
 
 golden-extract: ## Regenerate golden fixtures from the lake (review the diff before committing)
 	$(COMPOSE) run --rm -T spark-submit spark/jobs/extract_golden.py --months 2013-01 2016-01 \
 		| uv run python -m tools.write_golden
+
+annotations: preflight ## Clock + eval stats for a month: make annotations M=2016-01 PROFILES="lake spark olap"
+	$(COMPOSE) run --rm spark-submit spark/jobs/annotations.py --month $(M) --timeout-min $(TIMEOUT_MIN)
+
+TIMEOUT_MIN ?= 90
+preflight: ## Check the machine can run a Spark job (no other projects, memory, Spark idle)
+	@uv run python -m tools.preflight
 
 profile-bronze: ## Profile bronze headers for a month (evidence for silver rules): make profile-bronze M=2013-01
 	$(COMPOSE) run --rm spark-submit spark/jobs/profile_bronze.py --month $(M)
@@ -114,12 +121,13 @@ test-spark: ## Spark job tests in the Spark image (local mode, local files)
 			--master 'local[2]' --conf spark.eventLog.enabled=false $$t || exit 1; \
 	done
 
-month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> silver): make month M=2016-01
+month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> silver -> annotations): make month M=2016-01
 	@test -n "$(M)" || (echo "usage: make month M=YYYY-MM" && exit 1)
 	@$(MAKE) --no-print-directory download M=$(M)
 	@$(MAKE) --no-print-directory chunk M=$(M)
 	@$(MAKE) --no-print-directory bronze M=$(M) PROFILES="lake spark olap"
 	@$(MAKE) --no-print-directory silver M=$(M) PROFILES="lake spark olap"
+	@$(MAKE) --no-print-directory annotations M=$(M) PROFILES="lake spark olap"
 
 backfill: ## Backfill: make backfill FROM=2013-01 TO=2016-12 (Phase 2)
 	@echo "not implemented yet" && exit 1

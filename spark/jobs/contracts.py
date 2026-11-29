@@ -11,7 +11,7 @@ from pandera.pyspark import Check, Column, DataFrameSchema
 from pyspark.sql import DataFrame
 
 SPEEDS = ["correspondence", "ultrabullet", "bullet", "blitz", "rapid", "classical"]
-RESULTS = ["1-0", "0-1", "1/2-1/2"]
+RESULTS = ["1-0", "0-1", "1/2-1/2", "*"]  # "*" only with Abandoned/Unterminated (silver rule)
 ECO_RE = r"^([A-E]\d{2}|\?)$"
 GAME_ID_RE = r"^[A-Za-z0-9]{8}$"
 ELO_MIN, ELO_MAX = 400, 3500

@@ -178,7 +178,11 @@ def chunk_month(
     try:
         index = 0
         writer = _ChunkWriter(tmp_dir, month, index)
-        with source.open("rb") as fh, zstandard.ZstdDecompressor().stream_reader(fh) as reader:
+        with (
+            source.open("rb") as fh,
+            # Lichess files are pzstd-style (skippable + data frames, repeated).
+            zstandard.ZstdDecompressor().stream_reader(fh, read_across_frames=True) as reader,
+        ):
             for block in iter_complete_lines(reader, block_bytes):
                 if writer.uncompressed >= target_bytes:
                     pos = first_game_start(block)
