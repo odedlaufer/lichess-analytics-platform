@@ -121,7 +121,7 @@ raw-cleanup: ## Delete a month's raw chunks once bronze reconciled: make raw-cle
 	uv run python -m tools.raw_cleanup --month $(M)
 
 recon-report: ## Reconciliation per month vs Lichess published counts: make recon-report FROM=2013-01 TO=2016-12
-	uv run python -m tools.recon_report --from $(FROM) --to $(TO)
+	uv run python -m tools.recon_report --from $(FROM) --to $(TO) $(if $(REQUIRE_CH),--require-clickhouse,)
 
 bronze-retire: preflight ## Delete bronze of done months (silver reconciled, annotations ok): make bronze-retire FROM=2013-01 TO=2016-12 (or M=)
 	$(COMPOSE) run --rm spark-submit spark/jobs/retire.py --from $(or $(FROM),$(M)) --to $(or $(TO),$(M)) --timeout-min $(TIMEOUT_MIN)
@@ -137,6 +137,12 @@ destroy: ## Delete ALL of this project's data: containers, volumes, images, data
 	rm -rf data
 	@echo "destroyed. Rebuild: make up-all && make backfill FROM=2013-01 TO=2016-12"
 
+ch-load: ## Load a month of silver into core.fct_games with DQ-12 reconciliation: make ch-load M=2016-01
+	uv run python -m warehouse.load --month $(M)
+
+load-warehouse: ## Prefect: load silver months into ClickHouse, skips loaded months: make load-warehouse FROM=2013-01 TO=2016-12
+	uv run python -m flows.warehouse --from $(FROM) --to $(TO)
+
 profile-bronze: ## Profile bronze headers for a month (evidence for silver rules): make profile-bronze M=2013-01
 	$(COMPOSE) run --rm spark-submit spark/jobs/profile_bronze.py --month $(M)
 
@@ -147,7 +153,7 @@ test-spark: ## Spark job tests in the Spark image (local mode, local files)
 			--master 'local[2]' --conf spark.eventLog.enabled=false $$t || exit 1; \
 	done
 
-month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> silver -> annotations -> bronze-retire -> maintenance): make month M=2016-01
+month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> silver -> annotations -> bronze-retire -> maintenance -> ch-load): make month M=2016-01
 	@test -n "$(M)" || (echo "usage: make month M=YYYY-MM" && exit 1)
 	@$(MAKE) --no-print-directory download M=$(M)
 	@$(MAKE) --no-print-directory chunk M=$(M)
@@ -157,6 +163,7 @@ month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> s
 	@$(MAKE) --no-print-directory annotations M=$(M) PROFILES="lake spark olap"
 	@$(MAKE) --no-print-directory bronze-retire M=$(M) PROFILES="lake spark olap"
 	@$(MAKE) --no-print-directory maintenance M=$(M) PROFILES="lake spark olap"
+	@$(MAKE) --no-print-directory ch-load M=$(M)
 
 backfill: ## Prefect backfill, one month at a time, skips complete months: make backfill FROM=2013-01 TO=2016-12
 	uv run python -m flows.pipeline --from $(FROM) --to $(TO)

@@ -1,30 +1,25 @@
 # ADR-003: ClickHouse load method (PRD Q2)
 
-- Status: Proposed (decided in Phase 3)
-- Date: 2026-11-19
+- Status: Accepted (Phase 3.1)
+- Date: 2026-11-29
 
 ## Question
-Load ClickHouse from gold Parquet with `s3()`, or read Delta directly with `deltaLake()`?
+Load ClickHouse from exported gold Parquet with `s3()`, or read Delta directly with `deltaLake()`?
 
-## Evidence so far (Phase 0 gate)
-`make gate` writes a 1,000-row Delta table with Spark and reads it from ClickHouse 26.8.40.7 both ways:
+## Evidence
+- Phase 0 gate: both methods read a single-version table correctly.
+- Real silver (zstd, partitioned by month, Z-ordered, older versions kept 7 days):
+  - `deltaLake()` counts exact: 2016-01 = 4,770,357; all months = 134,891,086.
+  - A plain `s3()` glob over silver's folder would also read older file versions and
+    count games two or more times; it is only safe on an exported single-version snapshot.
+  - Load of 2016-01 into `core.fct_games` via `deltaLake()`: 6.2 s (~750k rows/s).
+  - Timestamps exact (game `00hMUMwf` 2015-12-31 23:34:36 in silver, `deltaLake()` and the fact).
 
-| Method | Result |
-| --- | --- |
-| `s3(lake_s3, filename='…/*.parquet', format='Parquet')` | count and sum match |
-| `deltaLake(lake_s3, url='…')` | count and sum match |
+## Decision
+`deltaLake()` over silver; no gold export (FR-SP7 not needed): the current snapshot, no extra
+job, no extra copy on disk. Credentials come from the `lake_s3` named collection.
 
-Both use the `lake_s3` named collection, so no credentials appear in SQL.
-
-Access notes:
-- Using a named collection requires `named_collection_control` for the user.
-- `deltaLake()` additionally requires `show_named_collections_secrets` (it passes the
-  credentials to the Delta kernel). Granted to the single admin user in
-  `clickhouse/users.d/lichess.xml`.
-
-Caveat: a plain Parquet glob ignores the Delta log, so it is only correct for a table
-with a single version (or for an exported gold snapshot). `deltaLake()` reads the
-current snapshot.
-
-## To decide in Phase 3
-Compare on a real month: load time, correctness after OPTIMIZE/VACUUM, partition pruning.
+## Consequences
+- Every column arrives Nullable (Delta schema); the loader casts to strict types, declaring
+  non-null exactly what the silver contract guarantees.
+- The `deltaLake()` user needs `show_named_collections_secrets` (ADR-006 user config).

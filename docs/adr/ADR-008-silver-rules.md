@@ -42,3 +42,11 @@ running at dump time). Absent in 2013-01 and 2016-01.
 
 Decision: `*` is valid only with Termination `Abandoned` or `Unterminated`; any other `*`
 stays `invalid_result`. Marts treat `*` as "no outcome" (excluded from win/draw rates).
+
+## Addendum (2026-11-29): why some games start on the previous day
+The explanation above ("games that ended in the month") is wrong. Lichess cuts monthly files at
+midnight Europe/Paris by game start: first and last starts in UTC are 2015-12-31 23:00:00 →
+2016-01-31 22:59:59 (winter, UTC+1) and 2016-06-30 22:00:01 → 2016-07-31 21:59:59,
+2017-03-31 22:00:00 → 2017-04-30 21:59:59 (summer, UTC+2). The "previous day" games started on
+the last evening of the previous month in UTC. The silver window rule is unchanged; analytics
+use calendar months in UTC (from `played_at`), not dump months.

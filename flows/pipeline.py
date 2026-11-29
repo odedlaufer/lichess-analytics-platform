@@ -28,13 +28,15 @@ STAGES = (
     "annotations",
     "bronze-retire",
     "maintenance",
+    "ch-load",
 )
 NETWORK_STAGES = {"download"}
 COMPLETE_JOBS = ("bronze", "silver", "annotations", "maintenance")
 PROFILES = "lake spark olap"
 TIMEOUT_MIN = 90
 KEY_LINE = re.compile(
-    r"^(DOWNLOAD|CHUNK|BRONZE|RAW_CLEANUP|SILVER|ANNOTATIONS|MAINTENANCE|PREFLIGHT|  - |"
+    r"^(DOWNLOAD|CHUNK|BRONZE|RAW_CLEANUP|SILVER|ANNOTATIONS|MAINTENANCE|RETIRE|CH_LOAD|"
+    r"PREFLIGHT|  - |"
     r"PROGRESS|WATCHDOG)|SystemExit|Error:|Exception:"
 )
 

@@ -1,4 +1,4 @@
-"""Reconciliation per month: Lichess published -> source (chunker) -> bronze -> silver.
+"""Reconciliation per month: Lichess published -> source -> bronze -> silver -> ClickHouse.
 
 Reads the latest `ops.reconciliation` row per (month, stage) and Lichess's published counts.
 Prints a Markdown table; exits non-zero if any month in the range is missing a stage or does
@@ -34,10 +34,14 @@ def load(ch: ClickHouseHTTP, months: list[str]) -> dict[str, dict[str, dict[str,
 
 
 def month_row(
-    month: str, stages: dict[str, dict[str, Any]], published: int | None
+    month: str,
+    stages: dict[str, dict[str, Any]],
+    published: int | None,
+    require_clickhouse: bool = False,
 ) -> dict[str, Any]:
     src = stages.get("source", {}).get("actual")
-    ok = all(s in stages and bool(stages[s]["reconciled"]) for s in STAGES)
+    required = (*STAGES, "clickhouse") if require_clickhouse else STAGES
+    ok = all(s in stages and bool(stages[s]["reconciled"]) for s in required)
     lichess_ok = published is not None and src is not None and int(src) == published
     return {
         "month": month,
@@ -47,6 +51,7 @@ def month_row(
         "bronze_q": stages.get("bronze", {}).get("quarantined"),
         "silver": stages.get("silver", {}).get("actual"),
         "silver_q": stages.get("silver", {}).get("quarantined"),
+        "clickhouse": stages.get("clickhouse", {}).get("actual"),
         "reconciled": ok,
         "matches_lichess": lichess_ok,
     }
@@ -64,12 +69,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--from", dest="start", required=True)
     parser.add_argument("--to", dest="end", required=True)
+    parser.add_argument("--require-clickhouse", action="store_true", help="DQ-12 must pass")
     args = parser.parse_args()
 
     months = months_between(args.start, args.end)
     data = load(ClickHouseHTTP.from_env(), months)
     published = fetch_counts()
-    rows = [month_row(m, data.get(m, {}), published.get(m)) for m in months]
+    rows = [
+        month_row(m, data.get(m, {}), published.get(m), args.require_clickhouse) for m in months
+    ]
 
     cols = (
         "month",
@@ -79,6 +87,7 @@ def main() -> None:
         "bronze_q",
         "silver",
         "silver_q",
+        "clickhouse",
         "reconciled",
         "matches_lichess",
     )
