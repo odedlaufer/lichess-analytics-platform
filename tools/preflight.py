@@ -5,13 +5,16 @@ Checks, each failing in seconds with the fix printed:
      except those listed in PREFLIGHT_ALLOW_PROJECTS (comma-separated; the memory check
      still applies to them),
   2. the Docker VM has at least PREFLIGHT_MIN_AVAILABLE_MIB available,
-  3. the Spark master has all workers ALIVE, no cores in use and no running application.
+  3. the Spark master has all workers ALIVE, no cores in use and no running application,
+  4. the host disk holding DATA_DIR (the Mac's disk, which also backs Docker's sparse disk
+     image) has at least PREFLIGHT_MIN_FREE_DISK_GIB free (ADR-013).
 
     uv run python -m tools.preflight
 """
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -19,6 +22,7 @@ from typing import Any
 
 PROJECT = "lichess"
 DEFAULT_MIN_AVAILABLE_MIB = 5000
+DEFAULT_MIN_FREE_DISK_GIB = 15
 EXPECTED_WORKERS = 2
 
 
@@ -30,6 +34,12 @@ def other_projects(labels: list[str], allowed: set[str] | None = None) -> list[s
 def memory_problem(available_mib: int, minimum: int) -> str | None:
     if available_mib < minimum:
         return f"Docker VM has {available_mib} MiB available, need {minimum} MiB"
+    return None
+
+
+def disk_problem(free_gib: float, minimum: float) -> str | None:
+    if free_gib < minimum:
+        return f"host disk has {free_gib:.1f} GiB free, need {minimum:.0f} GiB (ADR-013)"
     return None
 
 
@@ -72,6 +82,11 @@ def main() -> None:
     if problem := memory_problem(available_kib // 1024, minimum):
         failures.append(problem)
 
+    free_gib = shutil.disk_usage(os.environ.get("DATA_DIR", ".")).free / 2**30
+    min_disk = float(os.environ.get("PREFLIGHT_MIN_FREE_DISK_GIB", DEFAULT_MIN_FREE_DISK_GIB))
+    if problem := disk_problem(free_gib, min_disk):
+        failures.append(problem)
+
     port = os.environ.get("SPARK_MASTER_UI_PORT", "28080")
     try:
         with urllib.request.urlopen(f"http://localhost:{port}/json/", timeout=5) as resp:
@@ -85,7 +100,10 @@ def main() -> None:
         for f in failures:
             print(f"  - {f}")
         sys.exit(1)
-    print(f"PREFLIGHT OK: no other projects, {available_kib // 1024} MiB available, Spark idle")
+    print(
+        f"PREFLIGHT OK: no other projects, {available_kib // 1024} MiB available, "
+        f"{free_gib:.0f} GiB disk free, Spark idle"
+    )
 
 
 if __name__ == "__main__":
