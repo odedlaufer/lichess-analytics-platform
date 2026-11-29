@@ -27,6 +27,14 @@ def test_month_ok_when_all_stages_reconcile_and_match_lichess() -> None:
     assert r["matches_lichess"]
 
 
+def test_clickhouse_required_only_when_asked() -> None:
+    lake = {"source": stage(10), "bronze": stage(10), "silver": stage(10)}
+    assert month_row("m", lake, 10)["reconciled"]
+    assert not month_row("m", lake, 10, require_clickhouse=True)["reconciled"]
+    full = {**lake, "clickhouse": stage(10)}
+    assert month_row("m", full, 10, require_clickhouse=True)["reconciled"]
+
+
 def test_missing_stage_or_lichess_mismatch_fails() -> None:
     assert not month_row("m", {"source": stage(10), "bronze": stage(10)}, 10)["reconciled"]
     full = {"source": stage(10), "bronze": stage(10), "silver": stage(10)}

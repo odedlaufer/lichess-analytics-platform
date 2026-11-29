@@ -11,6 +11,7 @@ def test_stage_order() -> None:
         "annotations",
         "bronze-retire",
         "maintenance",
+        "ch-load",
     )
 
 
