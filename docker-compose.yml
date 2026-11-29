@@ -63,6 +63,9 @@ services:
         JSON
         exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json \
           -master.telemetry=false \
+          -volume.max=0 \
+          -master.volumeSizeLimitMB=1024 \
+          -master.garbageThreshold=0.2 \
           -s3.concurrentUploadLimitMB=64 \
           -filer.concurrentUploadLimitMB=64 \
           -volume.concurrentUploadLimitMB=64

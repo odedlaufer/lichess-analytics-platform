@@ -43,6 +43,11 @@ def main() -> None:
             8
         ).write.format("delta").partitionBy("month").save(f"{root}/silver/game_eval_stats")
 
+        # bronze: 6 small files -> never compacted (ADR-013)
+        games.select("game_id", "month").repartition(6).write.format("delta").partitionBy(
+            "month"
+        ).save(f"{root}/bronze/games_raw")
+
         result = maintenance.run(spark, MONTH, root)
         print("RESULT", result)
         t = result["tables"]
@@ -54,7 +59,12 @@ def main() -> None:
         )
         check("small files compacted", t["silver.game_eval_stats"]["action"] == "compact")
         check("eval files reduced", t["silver.game_eval_stats"]["after"]["files"] == 1)
-        check("missing tables skipped", t["bronze.games_raw"] == {"skipped": "no table"})
+        check(
+            "bronze never compacted",
+            t["bronze.games_raw"]["action"] == "none"
+            and t["bronze.games_raw"]["after"]["files"] == 6,
+        )
+        check("missing tables skipped", t["silver.game_time_stats"] == {"skipped": "no table"})
         check(
             "data unchanged",
             spark.read.format("delta").load(f"{root}/silver/games").count() == 3000,
