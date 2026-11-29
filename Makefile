@@ -120,6 +120,9 @@ codec-probe: preflight ## Parquet codec sizes for a month on the cluster: make c
 raw-cleanup: ## Delete a month's raw chunks once bronze reconciled: make raw-cleanup M=2016-01
 	uv run python -m tools.raw_cleanup --month $(M)
 
+recon-report: ## Reconciliation per month vs Lichess published counts: make recon-report FROM=2013-01 TO=2016-12
+	uv run python -m tools.recon_report --from $(FROM) --to $(TO)
+
 profile-bronze: ## Profile bronze headers for a month (evidence for silver rules): make profile-bronze M=2013-01
 	$(COMPOSE) run --rm spark-submit spark/jobs/profile_bronze.py --month $(M)
 

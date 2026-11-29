@@ -1,4 +1,4 @@
-from tools.preflight import memory_problem, other_projects, spark_problems
+from tools.preflight import disk_problem, memory_problem, other_projects, spark_problems
 
 
 def test_other_projects_ignores_ours_and_blanks() -> None:
@@ -32,3 +32,8 @@ def test_spark_busy_or_degraded_fails() -> None:
     assert "1/2 Spark workers ALIVE" in problems
     assert "2 Spark cores already in use" in problems
     assert any("annotations-2017-04" in p for p in problems)
+
+
+def test_disk_threshold() -> None:
+    assert disk_problem(40.0, 15) is None
+    assert "9.5 GiB free" in (disk_problem(9.5, 15) or "")
