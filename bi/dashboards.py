@@ -20,6 +20,7 @@ DATABASE = "lichess_clickhouse"
 # Time series cover the continuous backfill. 2017-04 (the first clock month, loaded for the
 # benchmark) is in the warehouse, but 2017-01..03 are not, so lines would cross a gap.
 CONTINUOUS_UNTIL = "2017-01-01"
+LIVE_WINDOW = "6 HOUR"
 # Charts this script owns carry this description; pruning never touches other charts.
 MANAGED = "Managed by bi/dashboards.py"
 # Titles used before the MANAGED tag existed (removed once if still present).
@@ -71,6 +72,19 @@ def timeseries(
         "color_scheme": "supersetColors",
     }
     params.update(extra)
+    return params
+
+
+def live_timeseries(
+    x: str, metrics: list[dict[str, Any]], groupby: list[str], **extra: Any
+) -> dict[str, Any]:
+    """Per-minute series over the last LIVE_WINDOW of the live tables (no continuity filter)."""
+    params = timeseries(x, metrics, groupby, **extra)
+    params["adhoc_filters"] = [
+        where(f"{x} > now() - INTERVAL {LIVE_WINDOW}"),
+        *params["adhoc_filters"][1:],  # drop the history-only continuity filter
+    ]
+    params["time_grain_sqla"] = "PT1M"
     return params
 
 
@@ -317,7 +331,90 @@ OUTCOMES = Dashboard(
     ],
 )
 
-DASHBOARDS = (ENGAGEMENT, OPENINGS, OUTCOMES)
+P95_SECONDS = "quantile(0.95)(dateDiff('millisecond', {t}, ingested_at)) / 1000"
+
+LIVE = Dashboard(
+    "Lichess: live",
+    "lichess-live",
+    [
+        [
+            Chart(
+                "Tracked players playing (last 10 s)",
+                "live.user_status",
+                "big_number_total",
+                {
+                    # Superset forbids sub-queries in metrics: the last two polls (every 5 s),
+                    # each player counted once
+                    "metric": metric("Playing", "uniqExactIf(user_id, playing)"),
+                    "adhoc_filters": [where("polled_at > now() - INTERVAL 10 SECOND")],
+                    "y_axis_format": "SMART_NUMBER",
+                },
+                4,
+                25,
+            ),
+            Chart(
+                "Games enriched (last 24 h)",
+                "live.game_details",
+                "big_number_total",
+                {
+                    "metric": metric("Games", "COUNT(*)"),
+                    "adhoc_filters": [where("last_move_at > now() - INTERVAL 24 HOUR")],
+                    "y_axis_format": "SMART_NUMBER",
+                },
+                4,
+                25,
+            ),
+            Chart(
+                "Dead letters (last 24 h)",
+                "live.dlq",
+                "big_number_total",
+                {
+                    "metric": metric("Dead letters", "COUNT(*)"),
+                    "adhoc_filters": [where("at > now() - INTERVAL 24 HOUR")],
+                    "y_axis_format": "SMART_NUMBER",
+                },
+                4,
+                25,
+            ),
+        ],
+        [
+            Chart(
+                "Games started per minute by tracked players (last 6 h)",
+                "live.game_events",
+                "echarts_timeseries_line",
+                live_timeseries(
+                    "observed_at",
+                    [metric("Games started", "uniqExact(game_id)")],
+                    [],
+                    adhoc_filters=[where("event = 'started'")],
+                ),
+                12,
+            ),
+        ],
+        [
+            Chart(
+                "Pipeline latency p95 per minute, seconds (collector -> ClickHouse)",
+                "live.user_status",
+                "echarts_timeseries_line",
+                live_timeseries(
+                    "polled_at", [metric("p95 latency (s)", P95_SECONDS.format(t="polled_at"))], []
+                ),
+            ),
+            Chart(
+                "TV feed latency p95 per minute, seconds",
+                "live.tv_moves",
+                "echarts_timeseries_line",
+                live_timeseries(
+                    "observed_at",
+                    [metric("p95 latency (s)", P95_SECONDS.format(t="observed_at"))],
+                    [],
+                ),
+            ),
+        ],
+    ],
+)
+
+DASHBOARDS = (ENGAGEMENT, OPENINGS, OUTCOMES, LIVE)
 
 
 def position(dashboard: Dashboard, chart_ids: dict[str, int]) -> dict[str, Any]:
