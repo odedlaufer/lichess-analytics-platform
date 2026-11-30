@@ -39,3 +39,10 @@ From the official OpenAPI spec (`lichess-org/api`, `doc/specs`) and three real r
   `live` (FR-CH3). Termination labels follow Lichess's own PGN code (lila `PgnDump.scala`:
   timeout and outoftime → Time forfeit, aborted and noStart → Abandoned, …); the enricher requests
   `moves=true` so the ply count is real. The monthly dump (version 2) replaces every live row.
+
+## Phase 4 gate (2026-11-30, 6-hour capture)
+- Run: 359 min, 373 tracked players; 1,452,009 status messages, 152 games-by-users events,
+  1,183 finished games enriched, 19,238 TV events; 0 dead letters, 0 reconnects, 0 undelivered.
+- `make live-gate HOURS=6`: uptime 100.00% (324 min in the window); end-to-end latency
+  (createdAt -> ClickHouse) n=69, p50 0.55 s, **p95 1.27 s**, max 1.48 s; pipeline latency
+  n=1,302,889, p50 0.71 s, **p95 1.63 s**; replay test passed (1,000/1,000 replaced, 0 duplicates).
