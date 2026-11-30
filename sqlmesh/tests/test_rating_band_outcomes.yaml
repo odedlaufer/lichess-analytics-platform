@@ -54,7 +54,7 @@ test_rating_band_outcomes:
           white_elo: 2500
           black_elo: 2300
           result: 0-1
-        # 998 v 1000, Black (higher) wins: average 999 -> band <1000, gap -2 -> bucket -100, no upset
+        # 998 v 1000, Black (higher) wins: average 999 -> band 0-999, gap -2 -> bucket -100, no upset
         - <<: *game
           game_id: g5
           white_elo: 998
@@ -82,5 +82,5 @@ test_rating_band_outcomes:
         - {month: '2016-01-01', speed: blitz, rating_band: 1400-1599, gap_bucket: -100, games: 1, white_rate: 1.0, draw_rate: 0.0, black_rate: 0.0, upset_rate: 1.0}
         - {month: '2016-01-01', speed: blitz, rating_band: 1400-1599, gap_bucket: 200, games: 1, white_rate: 0.0, draw_rate: 1.0, black_rate: 0.0, upset_rate: null}
         - {month: '2016-01-01', speed: blitz, rating_band: 2400+, gap_bucket: 200, games: 1, white_rate: 0.0, draw_rate: 0.0, black_rate: 1.0, upset_rate: 1.0}
-        - {month: '2016-01-01', speed: blitz, rating_band: <1000, gap_bucket: -100, games: 1, white_rate: 0.0, draw_rate: 0.0, black_rate: 1.0, upset_rate: 0.0}
+        - {month: '2016-01-01', speed: blitz, rating_band: 0-999, gap_bucket: -100, games: 1, white_rate: 0.0, draw_rate: 0.0, black_rate: 1.0, upset_rate: 0.0}
         - {month: '2016-01-01', speed: blitz, rating_band: 1600-1799, gap_bucket: -100, games: 1, white_rate: 0.0, draw_rate: 1.0, black_rate: 0.0, upset_rate: null}

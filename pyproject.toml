@@ -42,12 +42,13 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "N", "RUF", "PT", "C4"]
 
 [tool.ruff.lint.per-file-ignores]
 "spark/**" = ["N812"]  # `functions as F` is the PySpark convention
+"bi/**" = ["RUF001"]  # chart titles use typographic dashes (2013–2016)
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 warn_unused_configs = true
-files = ["ingest", "live", "flows", "spark", "tools", "ops", "benchmarks", "warehouse", "tests"]
+files = ["ingest", "live", "flows", "spark", "tools", "ops", "benchmarks", "warehouse", "bi", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
