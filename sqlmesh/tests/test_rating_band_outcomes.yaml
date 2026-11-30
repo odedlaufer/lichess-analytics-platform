@@ -1,0 +1,86 @@
+# FR-SM2: rating-band logic. Band = average of both ratings in 200-point bands (open at both
+# ends); gap bucket = White minus Black in 100-point buckets labelled by the lower edge.
+# Expected values worked out by hand.
+test_rating_band_outcomes:
+  model: marts.rating_band_outcomes
+  vars:
+    start: '2016-01-01'
+    end: '2016-01-31'
+  inputs:
+    core.games:
+      rows:
+        # 1500 v 1500, White wins: band 1400-1599, gap 0 -> no upset possible
+        - &game
+          game_id: g1
+          month: '2016-01'
+          played_at: '2016-01-10 10:00:00'
+          speed: blitz
+          base_s: 300
+          increment_s: 0
+          white: alice
+          black: bob
+          white_elo: 1500
+          black_elo: 1500
+          white_rating_diff: 10
+          black_rating_diff: -10
+          white_title: null
+          black_title: null
+          result: 1-0
+          termination: Normal
+          tournament_id: null
+          eco: B90
+          opening_family: Sicilian Defense
+          opening_variation: null
+          ply_count: 40
+          has_clock: false
+          has_eval: false
+          source: dump
+          version: 2
+          loaded_at: '2026-11-29 00:00:00'
+        # 1450 v 1550, White (lower) wins: gap -100 -> bucket -100, upset
+        - <<: *game
+          game_id: g2
+          white_elo: 1450
+          black_elo: 1550
+        # 1600 v 1400, draw: gap +200 -> bucket 200, draws are not upsets
+        - <<: *game
+          game_id: g3
+          white_elo: 1600
+          black_elo: 1400
+          result: 1/2-1/2
+        # 2500 v 2300, Black (lower) wins: average 2400 -> band 2400+, bucket 200, upset
+        - <<: *game
+          game_id: g4
+          white_elo: 2500
+          black_elo: 2300
+          result: 0-1
+        # 998 v 1000, Black (higher) wins: average 999 -> band <1000, gap -2 -> bucket -100, no upset
+        - <<: *game
+          game_id: g5
+          white_elo: 998
+          black_elo: 1000
+          result: 0-1
+        # 1599 v 1601, draw: average 1600 -> band 1600-1799 (boundary), bucket -100
+        - <<: *game
+          game_id: g6
+          white_elo: 1599
+          black_elo: 1601
+          result: 1/2-1/2
+        # unknown White rating: excluded (rating analysis needs both ratings)
+        - <<: *game
+          game_id: g7
+          white_elo: null
+        # no result: excluded
+        - <<: *game
+          game_id: g8
+          result: '*'
+          termination: Abandoned
+  outputs:
+    query:
+      rows:
+        - {month: '2016-01-01', speed: blitz, rating_band: 1400-1599, gap_bucket: 0, games: 1, white_rate: 1.0, draw_rate: 0.0, black_rate: 0.0, upset_rate: null}
+        - {month: '2016-01-01', speed: blitz, rating_band: 1400-1599, gap_bucket: -100, games: 1, white_rate: 1.0, draw_rate: 0.0, black_rate: 0.0, upset_rate: 1.0}
+        - {month: '2016-01-01', speed: blitz, rating_band: 1400-1599, gap_bucket: 200, games: 1, white_rate: 0.0, draw_rate: 1.0, black_rate: 0.0, upset_rate: null}
+        - {month: '2016-01-01', speed: blitz, rating_band: 2400+, gap_bucket: 200, games: 1, white_rate: 0.0, draw_rate: 0.0, black_rate: 1.0, upset_rate: 1.0}
+        - {month: '2016-01-01', speed: blitz, rating_band: <1000, gap_bucket: -100, games: 1, white_rate: 0.0, draw_rate: 0.0, black_rate: 1.0, upset_rate: 0.0}
+        - {month: '2016-01-01', speed: blitz, rating_band: 1600-1799, gap_bucket: -100, games: 1, white_rate: 0.0, draw_rate: 1.0, black_rate: 0.0, upset_rate: null}
