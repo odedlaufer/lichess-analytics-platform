@@ -20,3 +20,15 @@
 
 ## First model
 `core.dim_players`: 1,091,660 players, 269,782,172 player-games (= 2 × games), built in ~20 s.
+
+## Marts (Phase 3.3)
+- Incremental by time (FR-SM1), **one month per batch**: exact distinct counts over all
+  135M games at once do not fit ClickHouse's 3 GB; a month does.
+- `marts.player_daily_activity`: per UTC day and speed, `uniqExactArray([white, black])` active
+  players and games.
+- `marts.sessions`: a gap > 30 min between game starts begins a new session, computed with
+  `arrayDifference` + `arrayCumSum` per player (no 270M-row window sort). A session crossing a
+  month boundary is split (built per month).
+- Model `start` is **2012-12-01**: Lichess's 2013-01 file begins 2012-12-31 23:00 UTC (ADR-008);
+  starting at 2013-01-01 silently dropped those 135 games from both marts.
+- Verified: daily games = 134,891,086 and session player-games = 269,782,172 (= 2 × games).

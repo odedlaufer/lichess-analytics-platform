@@ -1,0 +1,74 @@
+# FR-SM2: sessionization. alice plays at 10:00, 10:20 (gap 20 min, same session) and 11:00
+# (gap 40 min > 30, new session); bob plays one game. Expected values worked out by hand.
+test_sessions:
+  model: marts.sessions
+  vars:
+    start: '2016-01-01'
+    end: '2016-01-31'
+  inputs:
+    core.games:
+      rows:
+        - &game
+          game_id: g1
+          month: '2016-01'
+          played_at: '2016-01-10 10:00:00'
+          speed: blitz
+          base_s: 300
+          increment_s: 0
+          white: alice
+          black: bob
+          white_elo: 1500
+          black_elo: 1600
+          white_rating_diff: 10
+          black_rating_diff: -10
+          white_title: null
+          black_title: null
+          result: 1-0
+          termination: Normal
+          tournament_id: null
+          eco: B90
+          opening_family: Sicilian Defense
+          opening_variation: null
+          ply_count: 40
+          has_clock: false
+          has_eval: false
+          source: dump
+          version: 2
+          loaded_at: '2026-11-29 00:00:00'
+        - <<: *game
+          game_id: g2
+          played_at: '2016-01-10 10:20:00'
+          black: carol
+        - <<: *game
+          game_id: g3
+          played_at: '2016-01-10 11:00:00'
+          black: carol
+  outputs:
+    query:
+      rows:
+        - player: alice
+          session_start: '2016-01-10 10:00:00'
+          session_end: '2016-01-10 10:20:00'
+          games: 2
+          span_s: 1200
+        - player: alice
+          session_start: '2016-01-10 11:00:00'
+          session_end: '2016-01-10 11:00:00'
+          games: 1
+          span_s: 0
+        - player: bob
+          session_start: '2016-01-10 10:00:00'
+          session_end: '2016-01-10 10:00:00'
+          games: 1
+          span_s: 0
+        # carol: 10:20 and 11:00, gap 40 min -> two one-game sessions
+        - player: carol
+          session_start: '2016-01-10 10:20:00'
+          session_end: '2016-01-10 10:20:00'
+          games: 1
+          span_s: 0
+        - player: carol
+          session_start: '2016-01-10 11:00:00'
+          session_end: '2016-01-10 11:00:00'
+          games: 1
+          span_s: 0

@@ -26,4 +26,4 @@ default_gateway: local
 
 model_defaults:
   dialect: clickhouse
-  start: '2013-01-01'
+  start: '2012-12-01'  # Lichess's 2013-01 file begins 2012-12-31 23:00 UTC (ADR-008)
