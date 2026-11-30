@@ -264,7 +264,10 @@ class Enricher(Collector):
     async def enrich(self, batch: list[str]) -> None:
         if not batch:
             return
-        rows = await self.client.post_ndjson("/api/games/export/_ids?opening=true", ",".join(batch))
+        # moves give ply_count in ClickHouse; ongoing games come back delayed by 3 moves
+        rows = await self.client.post_ndjson(
+            "/api/games/export/_ids?moves=true&opening=true", ",".join(batch)
+        )
         for raw in rows:
             try:
                 game = GameDetails.model_validate(raw)
