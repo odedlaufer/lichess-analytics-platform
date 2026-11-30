@@ -153,6 +153,7 @@ def detail(game_id: str, status: str = "mate", variant: str = "standard") -> dic
         "winner": "white",
         "opening": {"eco": "B90", "name": "Sicilian Defense: Najdorf Variation"},
         "clock": {"initial": 300, "increment": 0},
+        "moves": "e4 c5 Nf3",
     }
 
 
@@ -169,7 +170,11 @@ def test_enricher_publishes_finished_requeues_ongoing_and_skips_variants() -> No
     queue = asyncio.run(run())
     assert [k for k, _ in producer.on(DETAILS_TOPIC)] == ["finished"]
     assert queue.get_nowait() == "stillgo1"
-    assert client.calls[0] == ("/api/games/export/_ids?opening=true", "finished,stillgo1,variantx")
+    assert client.calls[0] == (
+        "/api/games/export/_ids?moves=true&opening=true",
+        "finished,stillgo1,variantx",
+    )
+    assert producer.on(DETAILS_TOPIC)[0][1]["moves"] == "e4 c5 Nf3"
 
 
 def test_enricher_batches_until_the_flush_deadline_and_drops_repeats() -> None:

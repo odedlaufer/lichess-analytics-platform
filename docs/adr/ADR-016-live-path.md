@@ -28,3 +28,14 @@ From the official OpenAPI spec (`lichess-org/api`, `doc/specs`) and three real r
 - Messages validated with pydantic (FR-LV7); invalid ones and sanity-check failures go to
   `dlq.lichess` with the reason. Kafka producer idempotent, `acks=all`, keyed by game or user id
   (FR-LV8).
+
+## ClickHouse ingestion (Phase 4.3)
+- One Kafka engine table per topic, each with its own consumer group, reading every message as one
+  raw JSON string (`JSONAsString`); materialized views parse it into typed `live.*` tables (90-day
+  TTL) and `ops.collector_metrics`. A changed message shape yields NULLs, not a stuck consumer.
+- `kafka_flush_interval_ms = 1000` (default 7.5 s, which alone would break the 5 s latency SLO).
+- `live.game_events` is a ReplacingMergeTree on (game, event, source): a repeated event collapses (DQ-11).
+- Finished rated standard games flow `live.game_details` → `core.fct_games` as version 1, source
+  `live` (FR-CH3). Termination labels follow Lichess's own PGN code (lila `PgnDump.scala`:
+  timeout and outoftime → Time forfeit, aborted and noStart → Abandoned, …); the enricher requests
+  `moves=true` so the ply count is real. The monthly dump (version 2) replaces every live row.

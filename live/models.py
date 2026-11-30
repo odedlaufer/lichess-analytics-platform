@@ -142,6 +142,7 @@ class GameDetails(BaseModel):
     winner: Literal["white", "black"] | None = None
     opening: DetailOpening | None = None
     clock: StreamClock | None = None
+    moves: str | None = None  # space-separated SAN moves (moves=true)
 
 
 class TvEvent(BaseModel):
