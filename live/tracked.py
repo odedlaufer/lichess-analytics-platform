@@ -44,6 +44,14 @@ def unique_ids(players: list[TrackedPlayer]) -> list[str]:
     return list(dict.fromkeys(p.user_id for p in players))
 
 
+def ids_by_best_rank(players: list[TrackedPlayer]) -> list[str]:
+    """Unique ids ordered by each player's best rank on any leaderboard (ties: input order)."""
+    best: dict[str, int] = {}
+    for p in players:
+        best[p.user_id] = min(best.get(p.user_id, p.rank), p.rank)
+    return sorted(best, key=lambda uid: best[uid])
+
+
 async def fetch(client: FairUseClient, on: date) -> list[TrackedPlayer]:
     players: list[TrackedPlayer] = []
     for speed in SPEEDS:

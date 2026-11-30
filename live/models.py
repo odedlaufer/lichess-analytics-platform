@@ -102,3 +102,69 @@ class DeadLetter(BaseModel):
     payload: str
     error: str
     at: datetime
+
+
+class DetailUser(BaseModel):
+    id: str
+    name: str | None = None
+    title: str | None = None
+
+
+class DetailPlayer(BaseModel):
+    user: DetailUser | None = None  # None for anonymous players and the AI
+    rating: int | None = None
+    rating_diff: int | None = Field(default=None, alias="ratingDiff")
+
+
+class DetailPlayers(BaseModel):
+    white: DetailPlayer
+    black: DetailPlayer
+
+
+class DetailOpening(BaseModel):
+    eco: str
+    name: str
+
+
+class GameDetails(BaseModel):
+    """One finished game from /api/games/export/_ids (GameJson), published to games.details."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str = Field(min_length=8, max_length=8)
+    rated: bool
+    variant: str
+    speed: str
+    created_at: int = Field(alias="createdAt")
+    last_move_at: int = Field(alias="lastMoveAt")
+    status: str
+    players: DetailPlayers
+    winner: Literal["white", "black"] | None = None
+    opening: DetailOpening | None = None
+    clock: StreamClock | None = None
+
+
+class TvEvent(BaseModel):
+    """One TV feed event: a newly featured game or a move in it (no Lichess timestamp)."""
+
+    game_id: str
+    kind: Literal["featured", "fen"]
+    fen: str
+    last_move: str | None = None
+    white_clock_s: int | None = None
+    black_clock_s: int | None = None
+    white: str | None = None
+    black: str | None = None
+    observed_at: datetime
+
+
+class CollectorMetrics(BaseModel):
+    """Per-collector counters for ops.collector_metrics (OBS-3)."""
+
+    collector: str
+    at: datetime
+    messages: int
+    dead_letters: int
+    connections: int
+    reconnects: int
+    rate_limited: int

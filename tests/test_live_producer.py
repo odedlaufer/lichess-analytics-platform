@@ -23,6 +23,7 @@ def test_producer_is_idempotent_with_acks_all() -> None:
     cfg: dict[str, Any] = producer_config("localhost:29092")
     assert cfg["enable.idempotence"] is True
     assert cfg["acks"] == "all"
+    assert cfg["broker.address.family"] == "v4"
 
 
 def test_publish_keys_and_serialises() -> None:

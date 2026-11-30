@@ -1,7 +1,7 @@
 from datetime import date
 from pathlib import Path
 
-from live.tracked import load, parse_leaderboard, save, unique_ids
+from live.tracked import ids_by_best_rank, load, parse_leaderboard, save, unique_ids
 
 LEADERBOARD = {
     "users": [
@@ -47,3 +47,19 @@ def test_save_and_load_round_trip(tmp_path: Path) -> None:
     players = parse_leaderboard("blitz", LEADERBOARD, DAY)
     save(players, tmp_path / "live" / "tracked.json")
     assert load(tmp_path / "live" / "tracked.json") == players
+
+
+def test_best_rank_orders_by_any_leaderboard() -> None:
+    blitz = parse_leaderboard("blitz", LEADERBOARD, DAY)  # chxrnish 1, kenkons 2
+    bullet = parse_leaderboard(
+        "bullet",
+        {
+            "users": [
+                {"id": "kenkons", "username": "kenkons", "perfs": {"bullet": {"rating": 3100}}},
+                {"id": "other", "username": "other", "perfs": {"bullet": {"rating": 3000}}},
+            ]
+        },
+        DAY,
+    )
+    assert ids_by_best_rank(blitz + bullet)[:2] == ["chxrnish", "kenkons"]  # both rank 1
+    assert ids_by_best_rank(blitz + bullet)[-1] == "other"

@@ -24,6 +24,8 @@ def producer_config(bootstrap: str) -> dict[str, Any]:
         "linger.ms": 20,
         "compression.type": "zstd",
         "client.id": "lichess-live-collectors",
+        # localhost resolves to ::1 first, but Kafka is published on 127.0.0.1 only
+        "broker.address.family": "v4",
     }
 
 
