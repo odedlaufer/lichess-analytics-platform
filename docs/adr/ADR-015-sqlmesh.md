@@ -49,3 +49,8 @@
   51.64% overall.
 - `marts.rating_band_outcomes`: games with both ratings and a result only; upset rate falls with
   the gap (|gap| 0–99: 42.8% … 400+: ~10–13%).
+- `marts.time_trouble`: per month × speed × band, time-forfeit rate (terminations, every year) and
+  low-clock rate (clock stats, from 2017-04; NULL before); correspondence excluded. Stats tables
+  are read through FINAL views (`core.game_time_stats`, `core.game_eval_stats`). Verified: covers
+  all 134,361,049 non-correspondence games; time-forfeit rate falls from 80% (ultrabullet) to 15%
+  (classical). "Time forfeit" is Lichess's termination label, an upper bound on flag decisions.

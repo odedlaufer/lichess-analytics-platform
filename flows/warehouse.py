@@ -1,8 +1,9 @@
-"""Prefect flow: load months of silver into ClickHouse (core.fct_games).
+"""Prefect flow: load months of silver into ClickHouse (games, clock and eval stats).
 
-Skips months whose latest `clickhouse` reconciliation passed (DQ-12); stops at the first
-failure. New months are loaded by process-month's `ch-load` stage; this flow covers months
-processed before that stage existed, or reloads with --force.
+Skips months whose warehouse tables all reconciled (DQ-12); stops at the first failure.
+New months are loaded by process-month's `ch-load` stage; this flow covers months processed
+before that stage existed. The loader itself skips tables already reconciled; to reload a
+month on purpose, run `make ch-load M=... FORCE=1`.
 
     make load-warehouse FROM=2013-01 TO=2016-12
 """
@@ -14,15 +15,16 @@ from prefect import flow, get_run_logger
 
 from flows.pipeline import run_stage
 from ops.clickhouse import ClickHouseHTTP
-from ops.months import months_between, validate_month
+from ops.months import months_between
+from warehouse.load import TABLES, reconciled_sql
 
 
 def loaded(ch: ClickHouseHTTP, month: str) -> bool:
-    out = ch.query(
-        "SELECT countIf(reconciled) FROM ops.reconciliation FINAL "
-        f"WHERE month = '{validate_month(month)}' AND stage = 'clickhouse' FORMAT TSV"
-    ).strip()
-    return out not in ("", "0")
+    """Every warehouse table of the month reconciled (games, time stats, eval stats)."""
+    return all(
+        ch.query(reconciled_sql(month, table) + " FORMAT TSV").strip() not in ("", "0")
+        for table in TABLES
+    )
 
 
 @flow(name="load-warehouse")
@@ -56,7 +58,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Load silver months into ClickHouse.")
     parser.add_argument("--from", dest="start", required=True)
     parser.add_argument("--to", dest="end", required=True)
-    parser.add_argument("--force", action="store_true", help="reload loaded months")
+    parser.add_argument(
+        "--force", action="store_true", help="run ch-load even for months already loaded"
+    )
     args = parser.parse_args()
     load_warehouse(args.start, args.end, force=args.force)
 
