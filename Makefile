@@ -161,6 +161,9 @@ sqlmesh-dev: ## SQLMesh: plan and apply in the dev environment (FR-SM4)
 sqlmesh-prod: ## SQLMesh: promote to prod (virtual: unchanged models are not recomputed)
 	cd sqlmesh && uv run sqlmesh plan --auto-apply --no-prompts
 
+live: ## Run the live collectors -> Kafka (Ctrl+C stops; MINUTES=360 for a capture window)
+	uv run python -m live.run $(if $(MINUTES),--minutes $(MINUTES),)
+
 live-tracked: ## Refresh tracked players (top 100 per speed) -> Kafka + data/live/tracked.json
 	uv run python -m live.tracked
 
@@ -189,8 +192,6 @@ month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> s
 backfill: ## Prefect backfill, one month at a time, skips complete months: make backfill FROM=2013-01 TO=2016-12
 	uv run python -m flows.pipeline --from $(FROM) --to $(TO)
 
-live: ## Start live collectors (Phase 4)
-	@echo "not implemented yet" && exit 1
 
 bench: ## BM-1 throughput vs month size: make bench MONTHS="2013-01 2016-01" [VARIANT=baseline]
 	uv run python -m benchmarks.bm1 --variant $(or $(VARIANT),baseline) $(MONTHS)
