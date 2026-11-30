@@ -39,3 +39,13 @@
   1,091,660 players; 2014–2015 cohorts average 27.9% at month 1 and 9.2% at month 12.
 - Explicit types on `dim_players` aggregates (`maxIf`, `argMaxIf`): SQLMesh cannot infer them,
   and tests of downstream models need them to build mock inputs.
+- Shared rules as SQLMesh macros (`sqlmesh/macros/ratings.py`): `@rating_band(elo)` = 200-point
+  bands open at both ends (`<1000` … `2400+`, `unknown` if NULL), applied to the average of both
+  ratings; `@rating_gap_bucket(white, black)` = White minus Black in 100-point buckets labelled by
+  the lower edge, clamped to -500..400. Unit-tested through `rating_band_outcomes` (boundaries,
+  both upset directions, exclusions).
+- `marts.opening_trends_monthly`: share within (month, speed, band) and `white_score` (draw = ½,
+  games with a result only). Verified: 134,891,086 games; shares sum to exactly 1; White scores
+  51.64% overall.
+- `marts.rating_band_outcomes`: games with both ratings and a result only; upset rate falls with
+  the gap (|gap| 0–99: 42.8% … 400+: ~10–13%).
