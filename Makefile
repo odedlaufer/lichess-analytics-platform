@@ -143,6 +143,9 @@ ch-load: ## Load a month of silver into core.fct_games with DQ-12 reconciliation
 load-warehouse: ## Prefect: load silver months into ClickHouse, skips loaded months: make load-warehouse FROM=2013-01 TO=2016-12
 	uv run python -m flows.warehouse --from $(FROM) --to $(TO)
 
+dashboards: ## Build or update the Superset dashboards from code (bi/dashboards.py)
+	uv run python -m bi.dashboards
+
 sqlmesh-test: ## SQLMesh unit tests (on ClickHouse)
 	cd sqlmesh && uv run sqlmesh test
 

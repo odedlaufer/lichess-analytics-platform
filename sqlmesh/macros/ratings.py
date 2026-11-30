@@ -6,12 +6,15 @@ from sqlmesh import macro
 
 @macro()
 def rating_band(evaluator: object, elo: exp.Expression) -> str:
-    """200-point bands, open at both ends: '<1000', '1000-1199', ..., '2200-2399', '2400+'."""
+    """200-point bands, open at both ends: '0-999', '1000-1199', ..., '2200-2399', '2400+'.
+
+    Labels sort correctly as text (charts sort categories by name).
+    """
     e = elo.sql(dialect="clickhouse")
     lower = f"intDiv({e}, 200) * 200"
     return (
         f"CASE WHEN {e} IS NULL THEN 'unknown' "
-        f"WHEN {e} < 1000 THEN '<1000' "
+        f"WHEN {e} < 1000 THEN '0-999' "
         f"WHEN {e} >= 2400 THEN '2400+' "
         f"ELSE concat(toString({lower}), '-', toString({lower} + 199)) END"
     )

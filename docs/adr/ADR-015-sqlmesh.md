@@ -40,7 +40,7 @@
 - Explicit types on `dim_players` aggregates (`maxIf`, `argMaxIf`): SQLMesh cannot infer them,
   and tests of downstream models need them to build mock inputs.
 - Shared rules as SQLMesh macros (`sqlmesh/macros/ratings.py`): `@rating_band(elo)` = 200-point
-  bands open at both ends (`<1000` … `2400+`, `unknown` if NULL), applied to the average of both
+  bands open at both ends (`0-999` … `2400+`, labels that sort correctly as text, `unknown` if NULL), applied to the average of both
   ratings; `@rating_gap_bucket(white, black)` = White minus Black in 100-point buckets labelled by
   the lower edge, clamped to -500..400. Unit-tested through `rating_band_outcomes` (boundaries,
   both upset directions, exclusions).
@@ -54,3 +54,14 @@
   are read through FINAL views (`core.game_time_stats`, `core.game_eval_stats`). Verified: covers
   all 134,361,049 non-correspondence games; time-forfeit rate falls from 80% (ultrabullet) to 15%
   (classical). "Time forfeit" is Lichess's termination label, an upper bound on flag decisions.
+
+## Dashboards (Phase 3.5)
+- Built from code (`bi/dashboards.py`, `make dashboards`) through Superset's REST API: datasets,
+  charts and dashboards matched by name and updated; charts tagged "Managed by bi/dashboards.py"
+  and pruned when no longer defined (hand-made charts are never touched). Chart parameters follow
+  Superset 6.1's own example dashboards; charts carry no query_context.
+- Three dashboards on the marts only: engagement, openings, ratings and outcomes. Two marts added
+  for them: `session_stats_monthly`, `termination_mix`.
+- Time series stop at 2016-12 (the continuous backfill; 2017-01..03 are not loaded); bar charts use
+  all loaded data. Retention heatmap: 2013–2016 cohorts, months 1–12, cohorts labelled YYYY-MM.
+- Rating band labels sort as text (`0-999` … `2400+`), so charts order them without extra columns.
