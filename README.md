@@ -2,7 +2,7 @@
 
 Large-scale batch (Spark + Delta on MinIO) and real-time OLAP (Kafka + ClickHouse) analytics on public Lichess data.
 
-> Status: Phase 2 complete: all 48 months of 2013–2016 (123,542,580 games) processed by the Prefect backfill; every month reconciles and matches Lichess's published count (`docs/reconciliation.md`). Next: Phase 3, warehouse and dashboards.
+> Status: Phase 3 complete: 134.9M games in ClickHouse (every month reconciled lake → warehouse), SQLMesh models with unit tests and audits, three Superset dashboards built from code; dashboard queries p95 44 ms. Next: Phase 4, the live path (Kafka → ClickHouse).
 
 ## Phase 0 gate
 | Check | Result |

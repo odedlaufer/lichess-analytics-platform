@@ -146,6 +146,12 @@ load-warehouse: ## Prefect: load silver months into ClickHouse, skips loaded mon
 dashboards: ## Build or update the Superset dashboards from code (bi/dashboards.py)
 	uv run python -m bi.dashboards
 
+bi-latency: ## Phase 3 gate: Superset query latency p95 < 2 s from ClickHouse query_log: make bi-latency MINUTES=10
+	uv run python -m tools.bi_latency --minutes $(or $(MINUTES),10)
+
+sqlmesh-audit: ## Run every SQLMesh audit against prod (FR-SM3)
+	cd sqlmesh && uv run sqlmesh audit
+
 sqlmesh-test: ## SQLMesh unit tests (on ClickHouse)
 	cd sqlmesh && uv run sqlmesh test
 
