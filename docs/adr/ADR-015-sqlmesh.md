@@ -32,3 +32,10 @@
 - Model `start` is **2012-12-01**: Lichess's 2013-01 file begins 2012-12-31 23:00 UTC (ADR-008);
   starting at 2013-01-01 silently dropped those 135 games from both marts.
 - Verified: daily games = 134,891,086 and session player-games = 269,782,172 (= 2 × games).
+- `marts.retention_cohorts` (FULL; ~1.3k cells): cohort = UTC month of the first game
+  (`dim_players.first_seen`), activity = months with a session (`marts.sessions`, 63M rows instead
+  of 270M player-games). Custom audit `assert_month0_full`: month 0 must hold the whole cohort,
+  which catches any disagreement between the two sources. Verified: cohort sizes sum to all
+  1,091,660 players; 2014–2015 cohorts average 27.9% at month 1 and 9.2% at month 12.
+- Explicit types on `dim_players` aggregates (`maxIf`, `argMaxIf`): SQLMesh cannot infer them,
+  and tests of downstream models need them to build mock inputs.

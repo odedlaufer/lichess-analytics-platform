@@ -21,12 +21,12 @@ SELECT
   MIN(played_at) AS first_seen,
   MAX(played_at) AS last_seen,
   COUNT(*) AS games,
-  maxIf(elo, speed = 'ultrabullet') AS peak_ultrabullet,
-  maxIf(elo, speed = 'bullet') AS peak_bullet,
-  maxIf(elo, speed = 'blitz') AS peak_blitz,
-  maxIf(elo, speed = 'rapid') AS peak_rapid,
-  maxIf(elo, speed = 'classical') AS peak_classical,
-  maxIf(elo, speed = 'correspondence') AS peak_correspondence,
-  argMaxIf(title, played_at, title IS NOT NULL) AS title
+  CAST(maxIf(elo, speed = 'ultrabullet') AS Nullable(UInt16)) AS peak_ultrabullet,
+  CAST(maxIf(elo, speed = 'bullet') AS Nullable(UInt16)) AS peak_bullet,
+  CAST(maxIf(elo, speed = 'blitz') AS Nullable(UInt16)) AS peak_blitz,
+  CAST(maxIf(elo, speed = 'rapid') AS Nullable(UInt16)) AS peak_rapid,
+  CAST(maxIf(elo, speed = 'classical') AS Nullable(UInt16)) AS peak_classical,
+  CAST(maxIf(elo, speed = 'correspondence') AS Nullable(UInt16)) AS peak_correspondence,
+  CAST(argMaxIf(title, played_at, title IS NOT NULL) AS Nullable(String)) AS title
 FROM sides
 GROUP BY player
