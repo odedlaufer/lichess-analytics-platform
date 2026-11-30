@@ -146,6 +146,9 @@ load-warehouse: ## Prefect: load silver months into ClickHouse, skips loaded mon
 dashboards: ## Build or update the Superset dashboards from code (bi/dashboards.py)
 	uv run python -m bi.dashboards
 
+replay-test: ## FR-CH4: live rows replaced by the monthly dump on a scratch copy: make replay-test M=2016-01 N=1000
+	uv run python -m tools.replay_test --month $(or $(M),2016-01) --n $(or $(N),1000)
+
 bi-latency: ## Phase 3 gate: Superset query latency p95 < 2 s from ClickHouse query_log: make bi-latency MINUTES=10
 	uv run python -m tools.bi_latency --minutes $(or $(MINUTES),10)
 
