@@ -161,6 +161,9 @@ sqlmesh-dev: ## SQLMesh: plan and apply in the dev environment (FR-SM4)
 sqlmesh-prod: ## SQLMesh: promote to prod (virtual: unchanged models are not recomputed)
 	cd sqlmesh && uv run sqlmesh plan --auto-apply --no-prompts
 
+live-tracked: ## Refresh tracked players (top 100 per speed) -> Kafka + data/live/tracked.json
+	uv run python -m live.tracked
+
 profile-bronze: ## Profile bronze headers for a month (evidence for silver rules): make profile-bronze M=2013-01
 	$(COMPOSE) run --rm spark-submit spark/jobs/profile_bronze.py --month $(M)
 
