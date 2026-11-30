@@ -1,0 +1,69 @@
+# FR-SM2: cohort assignment. alice: first game 2016-01, active Jan, Feb and Apr (not Mar).
+# bob: first game 2016-02, active Feb only. Expected values worked out by hand.
+test_retention_cohorts:
+  model: marts.retention_cohorts
+  inputs:
+    core.dim_players:
+      rows:
+        - &player
+          player: alice
+          first_seen: '2016-01-10 10:00:00'
+          last_seen: '2016-04-02 10:00:00'
+          games: 4
+          peak_ultrabullet: null
+          peak_bullet: null
+          peak_blitz: 1500
+          peak_rapid: null
+          peak_classical: null
+          peak_correspondence: null
+          title: null
+        - <<: *player
+          player: bob
+          first_seen: '2016-02-05 10:00:00'
+          last_seen: '2016-02-05 10:00:00'
+          games: 1
+    marts.sessions:
+      rows:
+        - &session
+          player: alice
+          session_start: '2016-01-10 10:00:00'
+          session_end: '2016-01-10 10:00:00'
+          games: 1
+          span_s: 0
+        - <<: *session
+          session_start: '2016-01-20 10:00:00'
+          session_end: '2016-01-20 10:00:00'
+        - <<: *session
+          session_start: '2016-02-03 10:00:00'
+          session_end: '2016-02-03 10:00:00'
+        - <<: *session
+          session_start: '2016-04-02 10:00:00'
+          session_end: '2016-04-02 10:00:00'
+        - <<: *session
+          player: bob
+          session_start: '2016-02-05 10:00:00'
+          session_end: '2016-02-05 10:00:00'
+  outputs:
+    query:
+      rows:
+        # alice's two January sessions count once (distinct player-months)
+        - cohort_month: '2016-01-01'
+          months_since: 0
+          cohort_size: 1
+          active_players: 1
+          retention: 1.0
+        - cohort_month: '2016-01-01'
+          months_since: 1
+          cohort_size: 1
+          active_players: 1
+          retention: 1.0
+        - cohort_month: '2016-01-01'
+          months_since: 3
+          cohort_size: 1
+          active_players: 1
+          retention: 1.0
+        - cohort_month: '2016-02-01'
+          months_since: 0
+          cohort_size: 1
+          active_players: 1
+          retention: 1.0
