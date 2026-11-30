@@ -28,3 +28,28 @@
     source: LowCardinality(String)
     version: UInt8
     loaded_at: DateTime64(3, 'UTC')
+- name: core.fct_game_time_stats
+  description: Per-game clock stats from silver (clocks exist from 2017-04), ReplacingMergeTree.
+  columns:
+    game_id: String
+    month: LowCardinality(String)
+    white_final_clock_s: Nullable(Float64)
+    black_final_clock_s: Nullable(Float64)
+    white_avg_move_time_s: Nullable(Float64)
+    black_avg_move_time_s: Nullable(Float64)
+    white_time_added_s: Float64
+    black_time_added_s: Float64
+    time_trouble_white: Bool
+    time_trouble_black: Bool
+    clock_count: UInt16
+    loaded_at: DateTime64(3, 'UTC')
+- name: core.fct_game_eval_stats
+  description: Per-game engine-eval stats from silver (analysed games), ReplacingMergeTree.
+  columns:
+    game_id: String
+    month: LowCardinality(String)
+    blunders_white: UInt16
+    blunders_black: UInt16
+    max_eval_swing_pawns: Float64
+    eval_count: UInt16
+    loaded_at: DateTime64(3, 'UTC')

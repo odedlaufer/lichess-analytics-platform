@@ -23,3 +23,10 @@ job, no extra copy on disk. Credentials come from the `lake_s3` named collection
 - Every column arrives Nullable (Delta schema); the loader casts to strict types, declaring
   non-null exactly what the silver contract guarantees.
 - The `deltaLake()` user needs `show_named_collections_secrets` (ADR-006 user config).
+
+## Addendum (Phase 3.4): clock and eval stats
+`core.fct_game_time_stats` and `core.fct_game_eval_stats` (DDL 005, ReplacingMergeTree keyed by
+game_id per dump month) load with the same `deltaLake()` loader. Each table reconciles on its own
+stage (`clickhouse`, `clickhouse_time_stats`, `clickhouse_eval_stats`); the loader skips a table
+whose month already reconciled (`FORCE=1` reloads). Verified: time stats 11,273,096, eval stats
+17,683,251, both equal to silver.

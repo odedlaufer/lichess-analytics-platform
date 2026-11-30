@@ -1,9 +1,9 @@
-"""Load one month of silver into core.fct_games (FR-CH2, DQ-12, ADR-003).
+"""Load one month of silver into ClickHouse (FR-CH2, DQ-12, ADR-003).
 
-Reads silver through ClickHouse's deltaLake() (the current Delta snapshot; no export, no
-extra copy), inserts with version 2 (monthly dump), then reconciles: rows in ClickHouse for
-the month (FINAL, so reloads collapse) must equal silver's rows. The counts go to
-ops.reconciliation as stage `clickhouse`; a mismatch fails the run.
+Three tables, each read through deltaLake() (the current Delta snapshot; no export, no extra
+copy) and reconciled on its own: rows in ClickHouse for the month (FINAL, so reloads collapse)
+must equal silver's rows. Counts go to ops.reconciliation, one stage per table. A table whose
+month already reconciled is skipped unless --force.
 
     make ch-load M=2016-01
 """
@@ -11,14 +11,36 @@ ops.reconciliation as stage `clickhouse`; a mismatch fails the run.
 import argparse
 import os
 import time
+from dataclasses import dataclass
 
 from ops.clickhouse import ClickHouseHTTP
 from ops.months import validate_month
 from ops.runs import RunRecorder, default_sink
 
-SILVER = "deltaLake(lake_s3, url = 'http://seaweedfs:8333/lake/silver/games/')"
+LAKE = "http://seaweedfs:8333/lake"
 
-COLUMNS = """
+
+@dataclass(frozen=True)
+class Table:
+    key: str
+    stage: str
+    source: str  # silver table path under the lake
+    target: str
+    columns: str
+    loaded_filter: str = ""
+
+    @property
+    def silver(self) -> str:
+        return f"deltaLake(lake_s3, url = '{LAKE}/{self.source}/')"
+
+
+GAMES = Table(
+    key="games",
+    stage="clickhouse",
+    source="silver/games",
+    target="core.fct_games",
+    loaded_filter=" AND source = 'dump'",
+    columns="""
     assumeNotNull(game_id) AS game_id,
     assumeNotNull(month) AS month,
     toDateTime64(assumeNotNull(played_at), 3, 'UTC') AS played_at,
@@ -44,33 +66,81 @@ COLUMNS = """
     assumeNotNull(has_eval) AS has_eval,
     'dump' AS source,
     toUInt8(2) AS version
-"""
+""",
+)
+
+TIME_STATS = Table(
+    key="time_stats",
+    stage="clickhouse_time_stats",
+    source="silver/game_time_stats",
+    target="core.fct_game_time_stats",
+    columns="""
+    assumeNotNull(game_id) AS game_id,
+    assumeNotNull(month) AS month,
+    white_final_clock_s,
+    black_final_clock_s,
+    white_avg_move_time_s,
+    black_avg_move_time_s,
+    ifNull(white_time_added_s, 0) AS white_time_added_s,
+    ifNull(black_time_added_s, 0) AS black_time_added_s,
+    assumeNotNull(time_trouble_white) AS time_trouble_white,
+    assumeNotNull(time_trouble_black) AS time_trouble_black,
+    CAST(assumeNotNull(clock_count) AS UInt16) AS clock_count
+""",
+)
+
+EVAL_STATS = Table(
+    key="eval_stats",
+    stage="clickhouse_eval_stats",
+    source="silver/game_eval_stats",
+    target="core.fct_game_eval_stats",
+    columns="""
+    assumeNotNull(game_id) AS game_id,
+    assumeNotNull(month) AS month,
+    CAST(assumeNotNull(blunders_white) AS UInt16) AS blunders_white,
+    CAST(assumeNotNull(blunders_black) AS UInt16) AS blunders_black,
+    assumeNotNull(max_eval_swing_pawns) AS max_eval_swing_pawns,
+    CAST(assumeNotNull(eval_count) AS UInt16) AS eval_count
+""",
+)
+
+TABLES = (GAMES, TIME_STATS, EVAL_STATS)
 
 
-def target_columns() -> list[str]:
+def target_columns(table: Table = GAMES) -> list[str]:
     """Names of the selected columns (alias, or the bare column), in order."""
     names = []
-    for item in COLUMNS.strip().rstrip(",").split(",\n"):
+    for item in table.columns.strip().rstrip(",").split(",\n"):
         expr = item.strip()
         names.append(expr.rsplit(" AS ", 1)[1] if " AS " in expr else expr)
     return names
 
 
-def insert_sql(month: str) -> str:
+def insert_sql(month: str, table: Table = GAMES) -> str:
     """INSERT with an explicit column list: ClickHouse maps INSERT ... SELECT by position."""
     m = validate_month(month)
-    cols = ", ".join(target_columns())
-    return f"INSERT INTO core.fct_games ({cols}) SELECT {COLUMNS} FROM {SILVER} WHERE month = '{m}'"
-
-
-def silver_count_sql(month: str) -> str:
-    return f"SELECT count() FROM {SILVER} WHERE month = '{validate_month(month)}'"
-
-
-def loaded_count_sql(month: str) -> str:
+    cols = ", ".join(target_columns(table))
     return (
-        "SELECT count() FROM core.fct_games FINAL "
-        f"WHERE month = '{validate_month(month)}' AND source = 'dump'"
+        f"INSERT INTO {table.target} ({cols}) SELECT {table.columns} "
+        f"FROM {table.silver} WHERE month = '{m}'"
+    )
+
+
+def silver_count_sql(month: str, table: Table = GAMES) -> str:
+    return f"SELECT count() FROM {table.silver} WHERE month = '{validate_month(month)}'"
+
+
+def loaded_count_sql(month: str, table: Table = GAMES) -> str:
+    return (
+        f"SELECT count() FROM {table.target} FINAL "
+        f"WHERE month = '{validate_month(month)}'{table.loaded_filter}"
+    )
+
+
+def reconciled_sql(month: str, table: Table) -> str:
+    return (
+        "SELECT countIf(reconciled) FROM ops.reconciliation FINAL "
+        f"WHERE month = '{validate_month(month)}' AND stage = '{table.stage}'"
     )
 
 
@@ -83,28 +153,39 @@ def admin() -> ClickHouseHTTP:
     )
 
 
+def load_table(ch: ClickHouseHTTP, rec: RunRecorder, month: str, table: Table) -> bool:
+    expected = int(ch.query(silver_count_sql(month, table)).strip())
+    t = time.monotonic()
+    ch.query(insert_sql(month, table))
+    insert_s = round(time.monotonic() - t, 1)
+    actual = int(ch.query(loaded_count_sql(month, table)).strip())
+    ok = rec.reconcile(table.stage, expected=expected, actual=actual)
+    rec.details[table.key] = {"silver": expected, "clickhouse": actual, "insert_s": insert_s}
+    print(
+        f"CH_LOAD month={month} table={table.key} silver={expected} clickhouse={actual} "
+        f"reconciled={ok} insert_s={insert_s}"
+    )
+    return ok
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--month", required=True)
+    parser.add_argument("--force", action="store_true", help="reload tables already reconciled")
     args = parser.parse_args()
     month = validate_month(args.month)
     ch = admin()
 
     with RunRecorder("ch_load", month, default_sink()) as rec:
-        expected = int(ch.query(silver_count_sql(month)).strip())
-        t = time.monotonic()
-        ch.query(insert_sql(month))
-        insert_s = round(time.monotonic() - t, 1)
-        actual = int(ch.query(loaded_count_sql(month)).strip())
-        rec.set(rows_in=expected, rows_out=actual)
-        rec.details.update(insert_seconds=insert_s)
-        ok = rec.reconcile("clickhouse", expected=expected, actual=actual)
-        print(
-            f"CH_LOAD month={month} silver={expected} clickhouse={actual} "
-            f"reconciled={ok} insert_s={insert_s} rows_per_s={expected / max(insert_s, 0.1):,.0f}"
-        )
-        if not ok:
-            raise SystemExit(f"ch-load {month}: DQ-12 failed ({actual} != {expected})")
+        failed = []
+        for table in TABLES:
+            if not args.force and ch.query(reconciled_sql(month, table)).strip() not in ("", "0"):
+                print(f"CH_LOAD month={month} table={table.key} skipped: already reconciled")
+                continue
+            if not load_table(ch, rec, month, table):
+                failed.append(table.key)
+        if failed:
+            raise SystemExit(f"ch-load {month}: DQ-12 failed for {failed}")
 
 
 if __name__ == "__main__":

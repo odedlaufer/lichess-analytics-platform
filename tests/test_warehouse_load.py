@@ -2,7 +2,28 @@ from pathlib import Path
 
 import pytest
 
-from warehouse.load import insert_sql, loaded_count_sql, silver_count_sql, target_columns
+from warehouse.load import (
+    EVAL_STATS,
+    GAMES,
+    TABLES,
+    TIME_STATS,
+    Table,
+    insert_sql,
+    loaded_count_sql,
+    silver_count_sql,
+    target_columns,
+)
+
+
+def ddl_columns(ddl_file: str, table: str) -> list[str]:
+    ddl = Path(ddl_file).read_text()
+    body = ddl[ddl.index(f"TABLE IF NOT EXISTS {table}") :]
+    body = body[body.index("(") + 1 : body.index("ENGINE")]
+    return [
+        line.split()[0]
+        for line in body.splitlines()
+        if line.strip() and not line.strip().startswith(("--", ")"))
+    ]
 
 
 def test_insert_selects_one_month_as_dump_version_2() -> None:
@@ -17,6 +38,7 @@ def test_counts_compare_the_same_month() -> None:
     assert "WHERE month = '2016-01'" in silver_count_sql("2016-01")
     assert "FINAL" in loaded_count_sql("2016-01")
     assert "source = 'dump'" in loaded_count_sql("2016-01")
+    assert "source" not in loaded_count_sql("2016-01", TIME_STATS)
 
 
 def test_month_is_validated_before_reaching_sql() -> None:
@@ -24,13 +46,19 @@ def test_month_is_validated_before_reaching_sql() -> None:
         insert_sql("2016-01'; DROP TABLE x; --")
 
 
-def test_target_columns_match_the_fact_table_except_loaded_at() -> None:
-    ddl = Path("clickhouse/ddl/004_core.sql").read_text()
-    body = ddl[ddl.index("core.fct_games") :]
-    body = body[body.index("(") + 1 : body.index("ENGINE")]
-    table = [
-        line.split()[0]
-        for line in body.splitlines()
-        if line.strip() and not line.strip().startswith(("--", ")"))
+@pytest.mark.parametrize(
+    ("table", "ddl_file"),
+    [
+        (GAMES, "clickhouse/ddl/004_core.sql"),
+        (TIME_STATS, "clickhouse/ddl/005_stats.sql"),
+        (EVAL_STATS, "clickhouse/ddl/005_stats.sql"),
+    ],
+)
+def test_loader_columns_match_each_table_except_loaded_at(table: Table, ddl_file: str) -> None:
+    assert target_columns(table) == [
+        c for c in ddl_columns(ddl_file, table.target) if c != "loaded_at"
     ]
-    assert target_columns() == [c for c in table if c != "loaded_at"]
+
+
+def test_each_table_has_its_own_reconciliation_stage() -> None:
+    assert len({t.stage for t in TABLES}) == len(TABLES)

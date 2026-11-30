@@ -138,7 +138,7 @@ destroy: ## Delete ALL of this project's data: containers, volumes, images, data
 	@echo "destroyed. Rebuild: make up-all && make backfill FROM=2013-01 TO=2016-12"
 
 ch-load: ## Load a month of silver into core.fct_games with DQ-12 reconciliation: make ch-load M=2016-01
-	uv run python -m warehouse.load --month $(M)
+	uv run python -m warehouse.load --month $(M) $(if $(FORCE),--force,)
 
 load-warehouse: ## Prefect: load silver months into ClickHouse, skips loaded months: make load-warehouse FROM=2013-01 TO=2016-12
 	uv run python -m flows.warehouse --from $(FROM) --to $(TO)
