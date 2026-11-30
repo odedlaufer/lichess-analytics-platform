@@ -27,3 +27,7 @@ derby.log
 .idea/
 .vscode/
 .DS_Store
+
+# SQLMesh local artefacts (rebuilt automatically)
+sqlmesh/.cache/
+sqlmesh/logs/
