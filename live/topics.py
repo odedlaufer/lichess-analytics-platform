@@ -36,6 +36,7 @@ TOPICS: tuple[TopicSpec, ...] = (
     TopicSpec("lichess.tv.moves"),
     TopicSpec("dlq.lichess", partitions=1, retention_days=30),
     TopicSpec("ops.collector_metrics", partitions=1),
+    TopicSpec("lichess.tracked_players", partitions=1, retention_days=30),
 )
 
 
