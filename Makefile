@@ -91,6 +91,9 @@ ps: ## Show service status
 download: ## Download + verify one month: make download M=2013-01
 	uv run python -m ingest.download --month $(M)
 
+slice: ## Stream a month into the lake slice by slice (Phase 5): make slice M=2026-10 [SLICE_CHUNKS=100] [NO_WAIT=1]
+	uv run python -m ingest.slicer --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) $(if $(NO_WAIT),--no-wait,)
+
 chunk: ## Chunk a downloaded month into the lake: make chunk M=2013-01 [KEEP=1] [TARGET_MB=256]
 	uv run python -m ingest.chunk --month $(M) --target-mb $(or $(TARGET_MB),256) $(if $(KEEP),--keep-download,)
 
