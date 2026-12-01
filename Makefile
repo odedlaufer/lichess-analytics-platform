@@ -10,7 +10,7 @@ PROFILES ?= lake
 ALL_PROFILES := lake spark stream olap orch bi
 COMPOSE := docker compose $(addprefix --profile ,$(PROFILES))
 
-.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced focus unfocus measure
+.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced focus unfocus measure smoke
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -101,8 +101,8 @@ ps: ## Show service status
 download: ## Download + verify one month: make download M=2013-01
 	uv run python -m ingest.download --month $(M)
 
-slice: ## Stream a month into the lake slice by slice (Phase 5): make slice M=2026-10 [SLICE_CHUNKS=100] [AHEAD=1] [NO_WAIT=1]
-	uv run python -m ingest.slicer --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) --ahead $(or $(AHEAD),1) $(if $(NO_WAIT),--no-wait,)
+slice: ## Stream a month into the lake slice by slice (Phase 5): make slice M=2026-10 [SLICE_CHUNKS=100] [AHEAD=1] [CHUNK_MB=256] [NO_WAIT=1]
+	uv run python -m ingest.slicer --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) --ahead $(or $(AHEAD),1) --chunk-mb $(or $(CHUNK_MB),256) $(if $(NO_WAIT),--no-wait,)
 
 chunk: ## Chunk a downloaded month into the lake: make chunk M=2013-01 [KEEP=1] [TARGET_MB=256]
 	uv run python -m ingest.chunk --month $(M) --target-mb $(or $(TARGET_MB),256) $(if $(KEEP),--keep-download,)
@@ -225,6 +225,10 @@ month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> s
 backfill: ## Prefect backfill, one month at a time, skips complete months: make backfill FROM=2013-01 TO=2016-12
 	uv run python -m flows.pipeline --from $(FROM) --to $(TO)
 
+
+smoke: ## Quick end-to-end check (~3 min): small month, small chunks, several slices, from scratch, forced ClickHouse load: make smoke [M=2013-01]
+	uv run python -m flows.sliced --month $(or $(M),2013-01) --slice-chunks 4 --chunk-mb 8 --fresh --force-load
+	@$(MAKE) --no-print-directory recon-report FROM=$(or $(M),2013-01) TO=$(or $(M),2013-01) REQUIRE_CH=1
 
 measure: ## Run a month end to end and measure peak memory, OOM kills, disk, reconciliation: make measure M=2017-01 [TARGET=month-sliced]
 	@test -n "$(M)" || (echo "usage: make measure M=YYYY-MM" && exit 1)

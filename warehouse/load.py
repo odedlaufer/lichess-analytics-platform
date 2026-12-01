@@ -137,11 +137,24 @@ def loaded_count_sql(month: str, table: Table = GAMES) -> str:
     )
 
 
-def reconciled_sql(month: str, table: Table) -> str:
+def reconciled_expected_sql(month: str, table: Table) -> str:
+    """Silver count of the month's last reconciled load (empty if none reconciled)."""
     return (
-        "SELECT countIf(reconciled) FROM ops.reconciliation FINAL "
-        f"WHERE month = '{validate_month(month)}' AND stage = '{table.stage}'"
+        "SELECT expected FROM ops.reconciliation FINAL "
+        f"WHERE month = '{validate_month(month)}' AND stage = '{table.stage}' AND reconciled "
+        "FORMAT TSV"
     )
+
+
+def already_loaded(reconciled_expected: str, silver_now: int) -> bool:
+    """Skip only if the last reconciled load had exactly today's silver row count.
+
+    A load that reconciled 0 = 0 before silver was written, or an older count (the month was
+    reprocessed since), must not block loading the month as it is now. A table that is empty
+    in silver and reconciled at 0 (no clocks before 2017-04) stays skipped.
+    """
+    value = reconciled_expected.strip()
+    return value.isdigit() and int(value) == silver_now
 
 
 def admin() -> ClickHouseHTTP:
@@ -179,9 +192,14 @@ def main() -> None:
     with RunRecorder("ch_load", month, default_sink()) as rec:
         failed = []
         for table in TABLES:
-            if not args.force and ch.query(reconciled_sql(month, table)).strip() not in ("", "0"):
-                print(f"CH_LOAD month={month} table={table.key} skipped: already reconciled")
-                continue
+            if not args.force:
+                silver_now = int(ch.query(silver_count_sql(month, table)).strip())
+                if already_loaded(ch.query(reconciled_expected_sql(month, table)), silver_now):
+                    print(
+                        f"CH_LOAD month={month} table={table.key} skipped: already loaded "
+                        f"({silver_now} rows reconciled)"
+                    )
+                    continue
             if not load_table(ch, rec, month, table):
                 failed.append(table.key)
         if failed:

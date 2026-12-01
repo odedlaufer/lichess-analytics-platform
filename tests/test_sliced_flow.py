@@ -67,3 +67,32 @@ def test_times_out_without_progress() -> None:
             clock=lambda: float(next(t)),
             timeout_s=250,
         )
+
+
+def test_slicer_cmd_passes_every_option_to_make() -> None:
+    from flows.sliced import slicer_cmd
+
+    assert slicer_cmd("2013-01", 4, 2, 8) == [
+        "make",
+        "slice",
+        "M=2013-01",
+        "SLICE_CHUNKS=4",
+        "AHEAD=2",
+        "CHUNK_MB=8",
+    ]
+
+
+def test_fresh_start_deletes_only_that_months_raw_prefix() -> None:
+    from flows.sliced import start_fresh
+
+    deleted: list[str] = []
+
+    class S:
+        def delete_prefix(self, prefix: str) -> int:
+            deleted.append(prefix)
+            return 7
+
+    assert start_fresh(S(), "2013-01") == 7
+    assert deleted == ["raw/2013-01/"]
+    with pytest.raises(ValueError, match="YYYY-MM"):
+        start_fresh(S(), "2013-01/../")

@@ -449,6 +449,7 @@ def main() -> None:
     parser.add_argument("--month", required=True)
     parser.add_argument("--slice-chunks", type=int, default=DEFAULT_SLICE_CHUNKS)
     parser.add_argument("--ahead", type=int, default=1)
+    parser.add_argument("--chunk-mb", type=int, default=DEFAULT_CHUNK_BYTES >> 20)
     parser.add_argument("--no-wait", action="store_true", help="no backpressure (standalone test)")
     parser.add_argument(
         "--max-outage-min",
@@ -468,6 +469,7 @@ def main() -> None:
         HttpSource(f"{BASE_URL}/{file_name(month)}"),
         s3_slice_sink(os.environ["LAKE_BUCKET"]),
         data_dir / "tmp" / f"slices-{month}",
+        chunk_bytes=args.chunk_mb << 20,
         slice_chunks=args.slice_chunks,
         ahead=10**6 if args.no_wait else args.ahead,
         max_outage_s=args.max_outage_min * 60,
