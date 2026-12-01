@@ -10,7 +10,7 @@ PROFILES ?= lake
 ALL_PROFILES := lake spark stream olap orch bi
 COMPOSE := docker compose $(addprefix --profile ,$(PROFILES))
 
-.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced
+.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced focus unfocus
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -78,6 +78,16 @@ gate: ## Phase 0 gate: Spark writes Delta, ClickHouse reads it (PROFILES="lake s
 
 up-all: ## Start every service (all profiles)
 	@$(MAKE) --no-print-directory up PROFILES="$(ALL_PROFILES)"
+
+FOCUS_PROFILES ?= lake spark olap orch bi
+focus: ## Only this project on Docker (demo, heavy jobs): stop all other containers (remembered), start ours: make focus [FOCUS_PROFILES="$(ALL_PROFILES)" for live]
+	uv run python -m tools.focus pause
+	@$(MAKE) --no-print-directory up PROFILES="$(FOCUS_PROFILES)"
+	@uv run python -m tools.focus status
+
+unfocus: ## Stop this project and restart exactly the containers `make focus` stopped
+	docker compose $(addprefix --profile ,$(ALL_PROFILES)) --profile tools stop
+	uv run python -m tools.focus resume
 
 down-all: ## Stop every service (keeps data volumes)
 	@$(MAKE) --no-print-directory down PROFILES="$(ALL_PROFILES)"
