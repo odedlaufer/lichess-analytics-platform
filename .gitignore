@@ -15,6 +15,7 @@ htmlcov/
 # Data (never committed)
 data/
 *.pgn
+!spark/tests/golden/*.pgn
 *.pgn.zst
 *.parquet
 spark-warehouse/

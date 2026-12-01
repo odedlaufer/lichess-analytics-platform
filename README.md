@@ -2,7 +2,7 @@
 
 Large-scale batch (Spark + Delta on MinIO) and real-time OLAP (Kafka + ClickHouse) analytics on public Lichess data.
 
-> Status: Phase 3 complete: 134.9M games in ClickHouse (every month reconciled lake → warehouse), SQLMesh models with unit tests and audits, three Superset dashboards built from code; dashboard queries p95 44 ms. Phase 4 complete: live collectors → Kafka → ClickHouse, end-to-end p95 1.27 s over a 6-hour capture (100% uptime), live rows replaced by the monthly dump with zero duplicates. Next: Phase 5, the scaling benchmark.
+> Status: Phase 3 complete: 134.9M games in ClickHouse (every month reconciled lake → warehouse), SQLMesh models with unit tests and audits, three Superset dashboards built from code; dashboard queries p95 44 ms. Phase 4 complete: live collectors → Kafka → ClickHouse, end-to-end p95 1.27 s over a 6-hour capture (100% uptime), live rows replaced by the monthly dump with zero duplicates. Phase 5 in progress: large months stream from Lichess into the lake slice by slice and are processed one slice at a time (`make month-sliced`, ADR-017); next, a recent ~95M-game month end to end and the scaling benchmark.
 
 ## Phase 0 gate
 | Check | Result |
