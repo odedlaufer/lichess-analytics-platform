@@ -1,6 +1,7 @@
 """Bronze: raw chunks -> bronze.games_raw (Delta), one row per game. FR-SP2, DQ-03, DQ-04.
 
-Reads exactly the chunks listed in ``raw/{month}/_manifest.json``. Records are split on
+Reads exactly the chunks listed in ``raw/{month}/_manifest.json`` (or, with ``--slice k``, in
+``raw/{month}/slice-{k}/_manifest.json``: one slice of a large month, Phase 5). Records are split on
 ``\\n[Event `` (one record per game; Spark decompresses zstd natively). Nothing is
 interpreted beyond structure: headers become a map, movetext stays a string.
 
@@ -10,7 +11,8 @@ Structural rejects go to quarantine.games (layer='bronze') with a rule name:
 
 Reconciliation (DQ-03): bronze rows + bronze quarantine rows must equal the manifest's
 games_total, read back from the written Delta tables; otherwise the job exits non-zero.
-Writes replace only this month (replaceWhere), so reruns never duplicate (FR-DL5).
+Writes replace only this month or slice (replaceWhere, see lake.Scope), so reruns never
+duplicate (FR-DL5). Within a sliced month, duplicates across slices are found by finalize.
 """
 
 import argparse
@@ -23,7 +25,14 @@ from pyspark.sql import functions as F
 
 from ops.runs import RunRecorder, default_sink
 from spark.jobs.guard import DEFAULT_TIMEOUT_MIN, JobGuard
-from spark.jobs.lake import DEFAULT_LAKE_ROOT, read_manifest, stage_metrics, table_path
+from spark.jobs.lake import (
+    DEFAULT_LAKE_ROOT,
+    Scope,
+    read_manifest,
+    read_slice_manifest,
+    stage_metrics,
+    table_path,
+)
 
 RECORD_SEP = "\n[Event "
 HEADER_RE = r'(?m)^\[([A-Za-z0-9_]+) "(.*)"\]$'
@@ -67,7 +76,10 @@ def parse_games(raw: DataFrame, month: str) -> DataFrame:
     )
 
 
-def split_bronze_quarantine(parsed: DataFrame) -> tuple[DataFrame, DataFrame]:
+def split_bronze_quarantine(
+    parsed: DataFrame, scope: Scope | None = None
+) -> tuple[DataFrame, DataFrame]:
+    slice_col = (scope or Scope("")).slice_col()
     valid = parsed.where(F.col("reject_reason").isNull())
     invalid = parsed.where(F.col("reject_reason").isNotNull())
 
@@ -90,6 +102,7 @@ def split_bronze_quarantine(parsed: DataFrame) -> tuple[DataFrame, DataFrame]:
         unique_rows.select(*bronze_cols)
         .unionByName(ranked.where("_rn = 1").select(*bronze_cols))
         .withColumn("_ingested_at", now)
+        .withColumn("slice", slice_col)
     )
 
     q_cols: list[Column | str] = [
@@ -108,40 +121,55 @@ def split_bronze_quarantine(parsed: DataFrame) -> tuple[DataFrame, DataFrame]:
             .select(*q_cols)
         )
         .withColumn("_ingested_at", now)
+        .withColumn("slice", slice_col)
     )
     return bronze, quarantine
 
 
-def run(spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT) -> dict[str, Any]:
+def load_manifest(spark: SparkSession, root: str, scope: Scope) -> dict[str, Any]:
+    if scope.slice is not None:
+        return read_slice_manifest(spark, root, scope.month, scope.slice)
+    manifest = read_manifest(spark, root, scope.month)
+    if manifest.get("sliced"):
+        raise SystemExit(f"bronze {scope.month}: the month was sliced; run it per slice")
+    return manifest
+
+
+def run(
+    spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT, slice: int | None = None
+) -> dict[str, Any]:
     started = time.monotonic()
-    manifest = read_manifest(spark, root, month)
+    scope = Scope(month, slice)
+    manifest = load_manifest(spark, root, scope)
     paths = [f"{root}/{c['key']}" for c in manifest["chunks"]]
     bronze_path = table_path(root, "bronze", "games_raw")
     quarantine_path = table_path(root, "quarantine", "games")
 
-    bronze, quarantine = split_bronze_quarantine(parse_games(read_raw(spark, paths), month))
+    bronze, quarantine = split_bronze_quarantine(parse_games(read_raw(spark, paths), month), scope)
 
     (
         bronze.write.format("delta")
         .mode("overwrite")
-        .option("replaceWhere", f"month = '{month}'")
+        .option("replaceWhere", scope.replace_where())
+        .option("mergeSchema", "true")  # adds `slice` to tables written before Phase 5
         .partitionBy("month")
         .save(bronze_path)
     )
     (
         quarantine.write.format("delta")
         .mode("overwrite")
-        .option("replaceWhere", f"layer = 'bronze' AND month = '{month}'")
+        .option("replaceWhere", scope.replace_where("layer = 'bronze' AND "))
+        .option("mergeSchema", "true")
         .partitionBy("layer", "month")
         .save(quarantine_path)
     )
 
     # DQ-03 / DQ-04 on what was actually written.
-    b = spark.read.format("delta").load(bronze_path).where(F.col("month") == month)
+    b = spark.read.format("delta").load(bronze_path).where(scope.rows())
     q = (
         spark.read.format("delta")
         .load(quarantine_path)
-        .where((F.col("layer") == "bronze") & (F.col("month") == month))
+        .where((F.col("layer") == "bronze") & scope.rows())
     )
     bronze_rows = b.count()
     distinct_ids = b.select("game_id").distinct().count()
@@ -151,6 +179,7 @@ def run(spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT) -> dict[
 
     result: dict[str, Any] = {
         "month": month,
+        "slice": slice,
         "manifest_games": expected,
         "bronze_rows": bronze_rows,
         "quarantine_rows": quarantine_rows,
@@ -175,28 +204,39 @@ def main() -> None:
         try:
             with JobGuard(spark, f"bronze-{args.month}", args.timeout_min):
                 result = run(spark, args.month, args.lake_root)
-            print("BRONZE " + json.dumps(result))
-            rec.set(
-                rows_in=result["manifest_games"],
-                rows_out=result["bronze_rows"],
-                rows_quarantined=result["quarantine_rows"],
-                **stage_metrics(spark),
-            )
-            rec.details.update(
-                chunks=result["chunks"],
-                quarantine_by_rule=result["quarantine_by_rule"],
-                app_id=spark.sparkContext.applicationId,
-            )
-            rec.reconcile(
-                "bronze",
-                expected=result["manifest_games"],
-                actual=result["bronze_rows"],
-                quarantined=result["quarantine_rows"],
-            )
+            record(rec, spark, result)
         finally:
             spark.stop()
-        if not (result["dq03_reconciled"] and result["dq04_unique_ids"]):
-            raise SystemExit(f"bronze {args.month}: reconciliation failed")
+        check(result)
+
+
+def record(rec: RunRecorder, spark: SparkSession, result: dict[str, Any]) -> None:
+    """Print the result and write its metrics and reconciliation (FR-SP8, DQ-03)."""
+    print("BRONZE " + json.dumps(result))
+    rec.set(
+        rows_in=result["manifest_games"],
+        rows_out=result["bronze_rows"],
+        rows_quarantined=result["quarantine_rows"],
+        **stage_metrics(spark),
+    )
+    rec.details.update(
+        slice=result["slice"],
+        chunks=result["chunks"],
+        quarantine_by_rule=result["quarantine_by_rule"],
+        app_id=spark.sparkContext.applicationId,
+    )
+    rec.reconcile(
+        Scope(result["month"], result["slice"]).stage("bronze"),
+        expected=result["manifest_games"],
+        actual=result["bronze_rows"],
+        quarantined=result["quarantine_rows"],
+    )
+
+
+def check(result: dict[str, Any]) -> None:
+    if not (result["dq03_reconciled"] and result["dq04_unique_ids"]):
+        label = Scope(result["month"], result["slice"]).label
+        raise SystemExit(f"bronze {label}: reconciliation failed")
 
 
 if __name__ == "__main__":

@@ -45,6 +45,15 @@ def month_state(ch: ClickHouseHTTP, month: str) -> tuple[dict[str, str], bool]:
     return latest, rec not in ("", "0")
 
 
+def vacuum_now(spark: SparkSession, path: str) -> None:
+    """VACUUM with 0-hour retention: bronze only (one writer, no readers, no time travel)."""
+    spark.conf.set("spark.databricks.delta.retentionDurationCheck.enabled", "false")
+    try:
+        spark.sql(f"VACUUM delta.`{path}` RETAIN 0 HOURS")
+    finally:
+        spark.conf.set("spark.databricks.delta.retentionDurationCheck.enabled", "true")
+
+
 def run(spark: SparkSession, months: list[str], ch: ClickHouseHTTP, root: str) -> dict[str, Any]:
     started = time.monotonic()
     path = table_path(root, "bronze", "games_raw")
@@ -60,11 +69,7 @@ def run(spark: SparkSession, months: list[str], ch: ClickHouseHTTP, root: str) -
             continue
         spark.sql(f"DELETE FROM delta.`{path}` WHERE month = '{month}'")
         retired[month] = files["mib"]
-    spark.conf.set("spark.databricks.delta.retentionDurationCheck.enabled", "false")
-    try:
-        spark.sql(f"VACUUM delta.`{path}` RETAIN 0 HOURS")
-    finally:
-        spark.conf.set("spark.databricks.delta.retentionDurationCheck.enabled", "true")
+    vacuum_now(spark, path)
     remaining = spark.read.format("delta").load(path).agg(F.count("*")).first()
     return {
         "retired": retired,

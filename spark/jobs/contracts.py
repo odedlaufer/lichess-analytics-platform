@@ -52,6 +52,7 @@ SILVER_CONTRACT = DataFrameSchema(
         "has_clock": Column(T.BooleanType(), nullable=False),
         "has_eval": Column(T.BooleanType(), nullable=False),
         "_ingested_at": Column(T.TimestampType(), nullable=False),
+        "slice": _int(True, Check.greater_than_or_equal_to(0)),  # NULL: whole-month run
     },
     name="silver.games",
     strict=True,

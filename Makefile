@@ -10,7 +10,7 @@ PROFILES ?= lake
 ALL_PROFILES := lake spark stream olap orch bi
 COMPOSE := docker compose $(addprefix --profile ,$(PROFILES))
 
-.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench
+.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -91,8 +91,8 @@ ps: ## Show service status
 download: ## Download + verify one month: make download M=2013-01
 	uv run python -m ingest.download --month $(M)
 
-slice: ## Stream a month into the lake slice by slice (Phase 5): make slice M=2026-10 [SLICE_CHUNKS=100] [NO_WAIT=1]
-	uv run python -m ingest.slicer --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) $(if $(NO_WAIT),--no-wait,)
+slice: ## Stream a month into the lake slice by slice (Phase 5): make slice M=2026-10 [SLICE_CHUNKS=100] [AHEAD=1] [NO_WAIT=1]
+	uv run python -m ingest.slicer --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) --ahead $(or $(AHEAD),1) $(if $(NO_WAIT),--no-wait,)
 
 chunk: ## Chunk a downloaded month into the lake: make chunk M=2013-01 [KEEP=1] [TARGET_MB=256]
 	uv run python -m ingest.chunk --month $(M) --target-mb $(or $(TARGET_MB),256) $(if $(KEEP),--keep-download,)
@@ -113,6 +113,17 @@ annotations: preflight ## Clock + eval stats for a month: make annotations M=201
 TIMEOUT_MIN ?= 90
 preflight: ## Check the machine can run a Spark job (no other projects, memory, Spark idle)
 	@uv run python -m tools.preflight
+
+slice-process: preflight ## One slice of a sliced month, bronze to done (Phase 5): make slice-process M=2026-10 K=0
+	@test -n "$(K)" || (echo "usage: make slice-process M=YYYY-MM K=<slice>" && exit 1)
+	$(COMPOSE) run --rm spark-submit spark/jobs/slice.py --month $(M) --slice $(K) --timeout-min $(TIMEOUT_MIN)
+
+slice-finalize: preflight ## Month-level reconciliation of a sliced month (Phase 5): make slice-finalize M=2026-10
+	$(COMPOSE) run --rm spark-submit spark/jobs/finalize.py --month $(M) --timeout-min $(TIMEOUT_MIN)
+
+month-sliced: ## Large month, slice by slice, end to end with Prefect (Phase 5): make month-sliced M=2026-10 [SLICE_CHUNKS=100] [AHEAD=2]
+	@test -n "$(M)" || (echo "usage: make month-sliced M=YYYY-MM" && exit 1)
+	uv run python -m flows.sliced --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) --ahead $(or $(AHEAD),2)
 
 maintenance: preflight ## OPTIMIZE/Z-ORDER/VACUUM for a month: make maintenance M=2016-01 PROFILES="lake spark olap"
 	$(COMPOSE) run --rm spark-submit spark/jobs/maintenance.py --month $(M) --timeout-min $(TIMEOUT_MIN)

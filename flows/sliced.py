@@ -1,0 +1,156 @@
+"""Prefect flow for a large month, slice by slice (Phase 5, ADR-017).
+
+    make month-sliced M=2026-10 [SLICE_CHUNKS=100]
+
+The slicer streams the month from Lichess into raw/{month}/slice-{k}/ in the background and
+waits (backpressure, `ahead`) until slice k + 1 - ahead is done before writing slice k + 1.
+With the default ahead=2 the next slice downloads while this one is processed. Meanwhile this
+flow processes each slice as soon as its manifest appears (`make slice-process`: bronze ->
+raw cleanup -> silver -> annotations -> done -> bronze retired). After the last slice:
+finalize (month-level reconciliation, duplicates across slices) -> maintenance -> ch-load.
+
+Rerunning resumes: the slicer skips finished slices, slices with a _done marker are skipped
+here, and every stage is idempotent. If anything fails the slicer is stopped.
+"""
+
+import argparse
+import os
+import subprocess
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, Protocol
+
+from prefect import flow, get_run_logger
+
+from flows.pipeline import run_stage
+from ingest.slicer import DEFAULT_SLICE_CHUNKS
+from ops.months import validate_month
+
+POLL_S = 10.0
+DEFAULT_AHEAD = 2  # slice k + 1 downloads while slice k is processed (ahead=1: no overlap)
+SLICE_WAIT_S = 3 * 3600  # one slice is ~4 GiB compressed: ~11 min at 6 MiB/s; generous
+AFTER_SLICES = ("slice-finalize", "maintenance", "ch-load")
+
+
+class Store(Protocol):
+    def get_json(self, key: str) -> dict[str, Any] | None: ...
+    def exists(self, key: str) -> bool: ...
+
+
+def slice_key(month: str, k: int, name: str) -> str:
+    return f"raw/{month}/slice-{k:02d}/{name}"
+
+
+def wait_for_slice(
+    store: Store,
+    month: str,
+    k: int,
+    slicer_exit: Callable[[], int | None],
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    poll_s: float = POLL_S,
+    timeout_s: float = SLICE_WAIT_S,
+) -> dict[str, Any]:
+    """Slice k's manifest once the slicer has written it.
+
+    Fails fast if the slicer exits without writing it (crash, or the month has fewer slices
+    than expected), and after `timeout_s` without progress.
+    """
+    deadline = clock() + timeout_s
+    while True:
+        manifest = store.get_json(slice_key(month, k, "_manifest.json"))
+        if manifest is not None:
+            return manifest
+        code = slicer_exit()
+        if code is not None:
+            # The manifest may have landed between the read and the exit check.
+            manifest = store.get_json(slice_key(month, k, "_manifest.json"))
+            if manifest is not None:
+                return manifest
+            raise RuntimeError(f"slicer exited ({code}) before slice {k} of {month} was written")
+        if clock() > deadline:
+            raise TimeoutError(f"slice {k} of {month} not written after {timeout_s:.0f} s")
+        sleep(poll_s)
+
+
+def process_slices(
+    store: Store,
+    month: str,
+    slicer_exit: Callable[[], int | None],
+    process: Callable[[int], None],
+    log: Callable[[str], None] = print,
+    **wait_kwargs: Any,
+) -> int:
+    """Process every slice in order; returns how many slices the month has."""
+    k = 0
+    while True:
+        manifest = wait_for_slice(store, month, k, slicer_exit, **wait_kwargs)
+        if store.exists(slice_key(month, k, "_done")):
+            log(f"SLICE {month}/s{k:02d} already done: skipped")
+        else:
+            process(k)
+        if manifest.get("last"):
+            return k + 1
+        k += 1
+
+
+def start_slicer(
+    month: str, slice_chunks: int, ahead: int, log_path: Path
+) -> subprocess.Popen[bytes]:
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("ab") as out:
+        return subprocess.Popen(
+            ["make", "slice", f"M={month}", f"SLICE_CHUNKS={slice_chunks}", f"AHEAD={ahead}"],
+            stdout=out,
+            stderr=subprocess.STDOUT,
+        )
+
+
+@flow(name="process-month-sliced")
+def process_month_sliced(
+    month: str, slice_chunks: int = DEFAULT_SLICE_CHUNKS, ahead: int = DEFAULT_AHEAD
+) -> int:
+    from ingest.slicer import s3_slice_sink
+
+    logger = get_run_logger()
+    validate_month(month)
+    store = s3_slice_sink(os.environ["LAKE_BUCKET"])
+    log_path = Path(os.environ.get("DATA_DIR", "data")) / "logs" / f"slice-{month}.log"
+    slicer = start_slicer(month, slice_chunks, ahead, log_path)
+    logger.info(f"SLICE {month}: slicer started (pid {slicer.pid}, log {log_path})")
+    try:
+        n = process_slices(
+            store,
+            month,
+            slicer.poll,
+            lambda k: run_stage.with_options(
+                name="slice-process", task_run_name=f"slice-process-{month}-s{k:02d}"
+            )("slice-process", month, {"K": str(k)}),
+            logger.info,
+        )
+        code = slicer.wait()
+        if code != 0:
+            raise RuntimeError(f"slicer exited {code}; see {log_path}")
+    finally:
+        if slicer.poll() is None:
+            slicer.terminate()
+            slicer.wait(timeout=60)
+    logger.info(f"SLICE {month}: {n} slices done")
+    for target in AFTER_SLICES:
+        run_stage.with_options(name=target, task_run_name=f"{target}-{month}")(target, month)
+    return n
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Process a large month slice by slice.")
+    parser.add_argument("--month", required=True)
+    parser.add_argument("--slice-chunks", type=int, default=DEFAULT_SLICE_CHUNKS)
+    parser.add_argument("--ahead", type=int, default=DEFAULT_AHEAD)
+    args = parser.parse_args()
+    process_month_sliced(args.month, args.slice_chunks, args.ahead)
+
+
+if __name__ == "__main__":
+    main()

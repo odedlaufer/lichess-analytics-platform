@@ -2,9 +2,11 @@
 
 import json
 import urllib.request
+from dataclasses import dataclass
 from typing import Any
 
-from pyspark.sql import SparkSession
+from pyspark.sql import Column, SparkSession
+from pyspark.sql import functions as F
 
 DEFAULT_LAKE_ROOT = "s3a://lake"
 
@@ -29,11 +31,99 @@ def read_text(spark: SparkSession, path: str) -> str:
         stream.close()
 
 
+@dataclass(frozen=True)
+class Scope:
+    """What a job reads and replaces: a whole month, or one slice of a sliced month (Phase 5).
+
+    Rows carry a `slice` column (NULL for whole-month runs). A whole-month write replaces the
+    month, slices included; a slice write replaces that slice and any whole-month rows left
+    from an earlier unsliced run, so switching modes never double-counts a game.
+    """
+
+    month: str
+    slice: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.slice is not None and not 0 <= self.slice < 1000:
+            raise ValueError(f"slice out of range: {self.slice}")
+
+    @property
+    def label(self) -> str:
+        return self.month if self.slice is None else f"{self.month}/s{self.slice:02d}"
+
+    def stage(self, name: str) -> str:
+        """ops.reconciliation stage: month-level 'bronze', per slice 'bronze:s03'."""
+        return name if self.slice is None else f"{name}:s{self.slice:02d}"
+
+    def replace_where(self, prefix: str = "") -> str:
+        cond = f"{prefix}month = '{self.month}'"
+        if self.slice is not None:
+            cond += f" AND (slice = {self.slice} OR slice IS NULL)"
+        return cond
+
+    def rows(self) -> Column:
+        """Filter for reading back this scope's rows."""
+        cond = F.col("month") == self.month
+        if self.slice is not None:
+            cond = cond & (F.col("slice") == self.slice)
+        return cond
+
+    def slice_col(self) -> Column:
+        return F.lit(self.slice).cast("int").alias("slice")
+
+
+def slice_prefix(root: str, month: str, k: int) -> str:
+    return f"{root}/raw/{month}/slice-{k:02d}/"
+
+
+def _fs(spark: SparkSession, path: str) -> tuple[Any, Any]:
+    jvm = spark._jvm
+    assert jvm is not None
+    hpath = jvm.org.apache.hadoop.fs.Path(path)
+    return hpath.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration()), hpath
+
+
+def path_exists(spark: SparkSession, path: str) -> bool:
+    fs, hpath = _fs(spark, path)
+    return bool(fs.exists(hpath))
+
+
+def write_json(spark: SparkSession, path: str, obj: dict[str, Any]) -> None:
+    fs, hpath = _fs(spark, path)
+    out = fs.create(hpath, True)
+    try:
+        out.write(bytearray(json.dumps(obj, default=str).encode("utf-8")))
+    finally:
+        out.close()
+
+
+def delete_path(spark: SparkSession, path: str) -> bool:
+    fs, hpath = _fs(spark, path)
+    return bool(fs.delete(hpath, False))
+
+
+def read_json(spark: SparkSession, path: str) -> dict[str, Any] | None:
+    if not path_exists(spark, path):
+        return None
+    out: dict[str, Any] = json.loads(read_text(spark, path))
+    return out
+
+
 def read_manifest(spark: SparkSession, root: str, month: str) -> dict[str, Any]:
     manifest: dict[str, Any] = json.loads(read_text(spark, f"{root}/raw/{month}/_manifest.json"))
     if manifest.get("month") != month:
         raise ValueError(f"manifest month {manifest.get('month')!r} != {month!r}")
     return manifest
+
+
+def read_slice_manifest(spark: SparkSession, root: str, month: str, k: int) -> dict[str, Any]:
+    """The slicer's manifest for slice k: its chunks and game count (ingest/slicer.py)."""
+    m = read_json(spark, slice_prefix(root, month, k) + "_manifest.json")
+    if m is None:
+        raise FileNotFoundError(f"{month} slice {k}: no slice manifest (not sliced yet?)")
+    if m.get("slice") != k:
+        raise ValueError(f"slice manifest says slice {m.get('slice')!r}, expected {k}")
+    return {"month": month, "games_total": m["games"], **m}
 
 
 def stage_metrics(spark: SparkSession) -> dict[str, int]:

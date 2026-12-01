@@ -18,7 +18,7 @@ from pyspark.sql import SparkSession
 from spark.jobs import bronze, silver
 
 GOLDEN = Path(__file__).parent / "golden"
-SKIP = {"_ingested_at"}
+SKIP = {"_ingested_at", "slice"}
 
 
 def check(name: str, cond: bool) -> None:

@@ -35,7 +35,7 @@ from pyspark.sql import functions as F
 from ops.dq import dq_row
 from ops.runs import RunRecorder, default_sink
 from spark.jobs.guard import DEFAULT_TIMEOUT_MIN, JobGuard
-from spark.jobs.lake import DEFAULT_LAKE_ROOT, stage_metrics, table_path
+from spark.jobs.lake import DEFAULT_LAKE_ROOT, Scope, stage_metrics, table_path
 from spark.jobs.silver import TIME_CONTROL_RE
 
 CLK_RE = r"\[%clk (\d+:\d{2}:\d{2}(?:\.\d+)?)\]"
@@ -149,15 +149,15 @@ def eval_stats(games: DataFrame) -> DataFrame:
     )
 
 
-def silver_quarantined_ids(spark: SparkSession, root: str, month: str) -> DataFrame | None:
+def silver_quarantined_ids(spark: SparkSession, root: str, scope: Scope) -> DataFrame | None:
     try:
         q = spark.read.format("delta").load(table_path(root, "quarantine", "games"))
     except AnalysisException:  # no quarantine table yet
         return None
-    return q.where((F.col("layer") == "silver") & (F.col("month") == month)).select("game_id")
+    return q.where((F.col("layer") == "silver") & scope.rows()).select("game_id")
 
 
-def source(spark: SparkSession, root: str, month: str) -> DataFrame:
+def source(spark: SparkSession, root: str, scope: Scope) -> DataFrame:
     """Bronze games of the month that are in silver, without joining silver.
 
     Time control comes from bronze headers (same rule as silver); games silver quarantined
@@ -167,7 +167,7 @@ def source(spark: SparkSession, root: str, month: str) -> DataFrame:
     bronze = (
         spark.read.format("delta")
         .load(table_path(root, "bronze", "games_raw"))
-        .where(F.col("month") == month)
+        .where(scope.rows())
         .select(
             "game_id",
             "month",
@@ -176,26 +176,30 @@ def source(spark: SparkSession, root: str, month: str) -> DataFrame:
             F.regexp_extract(tc, TIME_CONTROL_RE, 2).try_cast("int").alias("increment_s"),
         )
     )
-    quarantined = silver_quarantined_ids(spark, root, month)
+    quarantined = silver_quarantined_ids(spark, root, scope)
     if quarantined is None:
         return bronze
     return bronze.join(F.broadcast(quarantined), "game_id", "left_anti")
 
 
-def write_month(df: DataFrame, root: str, name: str, month: str) -> None:
+def write_month(df: DataFrame, root: str, name: str, scope: Scope) -> None:
     (
-        df.write.format("delta")
+        df.withColumn("slice", scope.slice_col())
+        .write.format("delta")
         .mode("overwrite")
-        .option("replaceWhere", f"month = '{month}'")
+        .option("replaceWhere", scope.replace_where())
         .option("mergeSchema", "true")  # additive columns only; removals still fail
         .partitionBy("month")
         .save(table_path(root, "silver", name))
     )
 
 
-def run(spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT) -> dict[str, Any]:
+def run(
+    spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT, slice: int | None = None
+) -> dict[str, Any]:
     started = time.monotonic()
-    games = source(spark, root, month)
+    scope = Scope(month, slice)
+    games = source(spark, root, scope)
 
     # Clock stats are computed once and persisted: the write, the DQ-09 count and the
     # sample all reuse them instead of re-reading and re-parsing the month (ADR-010).
@@ -203,7 +207,7 @@ def run(spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT) -> dict[
         StorageLevel.MEMORY_AND_DISK
     )
     try:
-        write_month(frame.where("dq09_ok").drop("dq09_ok"), root, "game_time_stats", month)
+        write_month(frame.where("dq09_ok").drop("dq09_ok"), root, "game_time_stats", scope)
         dropped = frame.where("NOT dq09_ok")
         dropped_n = dropped.count()
         dropped_sample = [r["game_id"] for r in dropped.select("game_id").limit(5).collect()]
@@ -216,21 +220,15 @@ def run(spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT) -> dict[
         eval_stats(games.where(F.col("movetext").contains("[%eval"))),
         root,
         "game_eval_stats",
-        month,
+        scope,
     )
 
     def written(name: str) -> DataFrame:
-        return (
-            spark.read.format("delta")
-            .load(table_path(root, "silver", name))
-            .where(F.col("month") == month)
-        )
+        return spark.read.format("delta").load(table_path(root, "silver", name)).where(scope.rows())
 
     # Independent side of the reconciliation: silver's own flags.
     silver = (
-        spark.read.format("delta")
-        .load(table_path(root, "silver", "games"))
-        .where(F.col("month") == month)
+        spark.read.format("delta").load(table_path(root, "silver", "games")).where(scope.rows())
     )
     with_clock = silver.where("has_clock AND base_s IS NOT NULL").count()
     with_eval = silver.where("has_eval").count()
@@ -238,6 +236,7 @@ def run(spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT) -> dict[
     eval_rows = written("game_eval_stats").count()
     return {
         "month": month,
+        "slice": slice,
         "games_with_clock": with_clock,
         "time_stats_rows": time_rows,
         "dq09_dropped": dropped_n,
@@ -263,29 +262,45 @@ def main() -> None:
         try:
             with JobGuard(spark, f"annotations-{args.month}", args.timeout_min):
                 result = run(spark, args.month, args.lake_root)
-            print("ANNOTATIONS " + json.dumps(result))
-            rec.set(
-                rows_in=result["games_with_clock"] + result["games_with_eval"],
-                rows_out=result["time_stats_rows"] + result["eval_stats_rows"],
-                rows_quarantined=result["dq09_dropped"],
-                **stage_metrics(spark),
-            )
-            rec.details.update(result)
+            record(rec, spark, result)
         finally:
             spark.stop()
-        rec.write(
-            "ops.dq_results",
-            dq_row(
-                rec.run_id,
-                args.month,
-                "silver",
-                "DQ-09",
-                "pass" if result["dq09_dropped"] == 0 else "warn",
-                {k: result[k] for k in ("games_with_clock", "dq09_dropped", "dq09_dropped_sample")},
-            ),
-        )
-        if not result["time_reconciled"]:
-            raise SystemExit(f"annotations {args.month}: time stats do not reconcile")
+        record_dq(rec, result)
+        check(result)
+
+
+def record(rec: RunRecorder, spark: SparkSession, result: dict[str, Any]) -> None:
+    print("ANNOTATIONS " + json.dumps(result))
+    rec.set(
+        rows_in=result["games_with_clock"] + result["games_with_eval"],
+        rows_out=result["time_stats_rows"] + result["eval_stats_rows"],
+        rows_quarantined=result["dq09_dropped"],
+        **stage_metrics(spark),
+    )
+    rec.details.update(result)
+
+
+def record_dq(rec: RunRecorder, result: dict[str, Any]) -> None:
+    rec.write(
+        "ops.dq_results",
+        dq_row(
+            rec.run_id,
+            result["month"],
+            "silver",
+            "DQ-09",
+            "pass" if result["dq09_dropped"] == 0 else "warn",
+            {
+                k: result[k]
+                for k in ("slice", "games_with_clock", "dq09_dropped", "dq09_dropped_sample")
+            },
+        ),
+    )
+
+
+def check(result: dict[str, Any]) -> None:
+    if not result["time_reconciled"]:
+        label = Scope(result["month"], result["slice"]).label
+        raise SystemExit(f"annotations {label}: time stats do not reconcile")
 
 
 if __name__ == "__main__":

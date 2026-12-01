@@ -10,6 +10,7 @@ Rows failing a rule go to quarantine.games (layer='silver') with the first faili
 Reconciliation: silver + silver quarantine = bronze rows. DQ-08: silver / bronze must be
 >= 99.99%, else the job exits non-zero (downstream publish is blocked).
 Spark 4 runs in ANSI mode, so every conversion uses try_* functions.
+With ``--slice k`` the job reads and replaces one slice of a sliced month (lake.Scope).
 """
 
 import argparse
@@ -25,7 +26,7 @@ from ops.dq import dq_row, header_drift, previous_header_keys
 from ops.runs import RunRecorder, default_sink
 from spark.jobs.contracts import contract_errors
 from spark.jobs.guard import DEFAULT_TIMEOUT_MIN, JobGuard
-from spark.jobs.lake import DEFAULT_LAKE_ROOT, stage_metrics, table_path
+from spark.jobs.lake import DEFAULT_LAKE_ROOT, Scope, stage_metrics, table_path
 
 PARSE_SUCCESS_MIN = 0.9999
 ELO_MIN, ELO_MAX = 400, 3500
@@ -150,12 +151,16 @@ def transform(bronze: DataFrame, month: str) -> DataFrame:
     )
 
 
-def split_silver_quarantine(t: DataFrame) -> tuple[DataFrame, DataFrame]:
+def split_silver_quarantine(
+    t: DataFrame, scope: Scope | None = None
+) -> tuple[DataFrame, DataFrame]:
     now = F.current_timestamp()
+    slice_col = (scope or Scope("")).slice_col()
     silver = (
         t.where(F.col("reject_reason").isNull())
         .drop("reject_reason", "_raw_headers", "chunk_id")
         .withColumn("_ingested_at", now)
+        .withColumn("slice", slice_col)
     )
     quarantine = t.where(F.col("reject_reason").isNotNull()).select(
         "month",
@@ -165,40 +170,46 @@ def split_silver_quarantine(t: DataFrame) -> tuple[DataFrame, DataFrame]:
         "chunk_id",
         F.col("_raw_headers").alias("raw_text"),
         now.alias("_ingested_at"),
+        slice_col,
     )
     return silver, quarantine
 
 
-def run(spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT) -> dict[str, Any]:
+def run(
+    spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT, slice: int | None = None
+) -> dict[str, Any]:
     started = time.monotonic()
+    scope = Scope(month, slice)
     bronze_path = table_path(root, "bronze", "games_raw")
     silver_path = table_path(root, "silver", "games")
     quarantine_path = table_path(root, "quarantine", "games")
 
-    bronze = spark.read.format("delta").load(bronze_path).where(F.col("month") == month)
-    silver, quarantine = split_silver_quarantine(transform(bronze, month))
+    bronze = spark.read.format("delta").load(bronze_path).where(scope.rows())
+    silver, quarantine = split_silver_quarantine(transform(bronze, month), scope)
 
     (
         silver.write.format("delta")
         .mode("overwrite")
-        .option("replaceWhere", f"month = '{month}'")
+        .option("replaceWhere", scope.replace_where())
+        .option("mergeSchema", "true")  # adds `slice` to tables written before Phase 5
         .partitionBy("month")
         .save(silver_path)
     )
     (
         quarantine.write.format("delta")
         .mode("overwrite")
-        .option("replaceWhere", f"layer = 'silver' AND month = '{month}'")
+        .option("replaceWhere", scope.replace_where("layer = 'silver' AND "))
+        .option("mergeSchema", "true")
         .partitionBy("layer", "month")
         .save(quarantine_path)
     )
 
     bronze_rows = bronze.count()
-    s = spark.read.format("delta").load(silver_path).where(F.col("month") == month)
+    s = spark.read.format("delta").load(silver_path).where(scope.rows())
     q = (
         spark.read.format("delta")
         .load(quarantine_path)
-        .where((F.col("layer") == "silver") & (F.col("month") == month))
+        .where((F.col("layer") == "silver") & scope.rows())
     )
     silver_rows = s.count()
     rules = {r["rule_failed"]: r["count"] for r in q.groupBy("rule_failed").count().collect()}
@@ -214,6 +225,7 @@ def run(spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT) -> dict[
 
     return {
         "month": month,
+        "slice": slice,
         "bronze_rows": bronze_rows,
         "silver_rows": silver_rows,
         "quarantine_rows": quarantine_rows,
@@ -270,37 +282,47 @@ def main() -> None:
         try:
             with JobGuard(spark, f"silver-{args.month}", args.timeout_min):
                 result = run(spark, args.month, args.lake_root)
-            print("SILVER " + json.dumps(result))
-            rec.set(
-                rows_in=result["bronze_rows"],
-                rows_out=result["silver_rows"],
-                rows_quarantined=result["quarantine_rows"],
-                **stage_metrics(spark),
-            )
-            rec.details.update(
-                quarantine_by_rule=result["quarantine_by_rule"],
-                speeds=result["speeds"],
-                parse_success=result["parse_success"],
-                app_id=spark.sparkContext.applicationId,
-            )
-            rec.reconcile(
-                "silver",
-                expected=result["bronze_rows"],
-                actual=result["silver_rows"],
-                quarantined=result["quarantine_rows"],
-            )
+            record(rec, spark, result)
         finally:
             spark.stop()
         record_dq(rec, sink, args.month, result)
-        if not result["reconciled"]:
-            raise SystemExit(f"silver {args.month}: reconciliation failed")
-        if not result["dq08_ok"]:
-            raise SystemExit(
-                f"silver {args.month}: DQ-08 parse success {result['parse_success']} "
-                f"< {PARSE_SUCCESS_MIN}"
-            )
-        if not result["contract_ok"]:
-            raise SystemExit(f"silver {args.month}: contract failed: {result['contract_errors']}")
+        check(result)
+
+
+def record(rec: RunRecorder, spark: SparkSession, result: dict[str, Any]) -> None:
+    """Print the result and write its metrics and reconciliation (FR-SP8)."""
+    print("SILVER " + json.dumps(result))
+    rec.set(
+        rows_in=result["bronze_rows"],
+        rows_out=result["silver_rows"],
+        rows_quarantined=result["quarantine_rows"],
+        **stage_metrics(spark),
+    )
+    rec.details.update(
+        slice=result["slice"],
+        quarantine_by_rule=result["quarantine_by_rule"],
+        speeds=result["speeds"],
+        parse_success=result["parse_success"],
+        app_id=spark.sparkContext.applicationId,
+    )
+    rec.reconcile(
+        Scope(result["month"], result["slice"]).stage("silver"),
+        expected=result["bronze_rows"],
+        actual=result["silver_rows"],
+        quarantined=result["quarantine_rows"],
+    )
+
+
+def check(result: dict[str, Any]) -> None:
+    label = Scope(result["month"], result["slice"]).label
+    if not result["reconciled"]:
+        raise SystemExit(f"silver {label}: reconciliation failed")
+    if not result["dq08_ok"]:
+        raise SystemExit(
+            f"silver {label}: DQ-08 parse success {result['parse_success']} < {PARSE_SUCCESS_MIN}"
+        )
+    if not result["contract_ok"]:
+        raise SystemExit(f"silver {label}: contract failed: {result['contract_errors']}")
 
 
 if __name__ == "__main__":

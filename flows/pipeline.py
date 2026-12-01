@@ -36,6 +36,7 @@ PROFILES = "lake spark olap"
 TIMEOUT_MIN = 90
 KEY_LINE = re.compile(
     r"^(DOWNLOAD|CHUNK|BRONZE|RAW_CLEANUP|SILVER|ANNOTATIONS|MAINTENANCE|RETIRE|CH_LOAD|"
+    r"SLICE|FINALIZE|"
     r"PREFLIGHT|  - |"
     r"PROGRESS|WATCHDOG)|SystemExit|Error:|Exception:"
 )
@@ -65,9 +66,10 @@ def month_complete(ch: ClickHouseHTTP, month: str) -> bool:
 
 
 @task
-def run_stage(target: str, month: str) -> None:
+def run_stage(target: str, month: str, extra: dict[str, str] | None = None) -> None:
     logger = get_run_logger()
     cmd = ["make", target, f"M={month}", f"PROFILES={PROFILES}", f"TIMEOUT_MIN={TIMEOUT_MIN}"]
+    cmd += [f"{k}={v}" for k, v in (extra or {}).items()]
     tail: deque[str] = deque(maxlen=40)
     with subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
