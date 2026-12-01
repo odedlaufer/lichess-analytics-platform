@@ -95,7 +95,7 @@ class Sampler:
             if "\t" not in row:
                 continue
             name, usage = row.split("\t", 1)
-            if name == PROBE:
+            if name in (PROBE, "--"):  # "--": a container that exited between listing and stats
                 continue
             try:
                 used = mib(usage)
