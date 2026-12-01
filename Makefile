@@ -131,9 +131,9 @@ slice-process: preflight ## One slice of a sliced month, bronze to done (Phase 5
 slice-finalize: preflight ## Month-level reconciliation of a sliced month (Phase 5): make slice-finalize M=2026-10
 	$(COMPOSE) run --rm spark-submit spark/jobs/finalize.py --month $(M) --timeout-min $(TIMEOUT_MIN)
 
-month-sliced: ## Large month, slice by slice, end to end with Prefect (Phase 5): make month-sliced M=2026-10 [SLICE_CHUNKS=100] [AHEAD=2]
+month-sliced: ## Large month, slice by slice, end to end with Prefect (Phase 5): make month-sliced M=2026-10 [SLICE_CHUNKS=100] [AHEAD=2] [FRESH=1: delete the month's raw/ first]
 	@test -n "$(M)" || (echo "usage: make month-sliced M=YYYY-MM" && exit 1)
-	uv run python -m flows.sliced --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) --ahead $(or $(AHEAD),2)
+	uv run python -m flows.sliced --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) --ahead $(or $(AHEAD),2) $(if $(FRESH),--fresh,)
 
 maintenance: preflight ## OPTIMIZE/Z-ORDER/VACUUM for a month: make maintenance M=2016-01 PROFILES="lake spark olap"
 	$(COMPOSE) run --rm spark-submit spark/jobs/maintenance.py --month $(M) --timeout-min $(TIMEOUT_MIN)

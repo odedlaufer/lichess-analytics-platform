@@ -11,6 +11,9 @@ Structural rejects go to quarantine.games (layer='bronze') with a rule name:
 
 Reconciliation (DQ-03): bronze rows + bronze quarantine rows must equal the manifest's
 games_total, read back from the written Delta tables; otherwise the job exits non-zero.
+Reject share: more than MAX_REJECT_SHARE of the games quarantined also fails the job (every
+2013-2016 month had 0); a format change upstream then stops the run at bronze, with the
+rules and a sample, instead of passing an empty month on as "reconciled".
 Writes replace only this month or slice (replaceWhere, see lake.Scope), so reruns never
 duplicate (FR-DL5). Within a sliced month, duplicates across slices are found by finalize.
 """
@@ -37,7 +40,10 @@ from spark.jobs.lake import (
 
 RECORD_SEP = "\n[Event "
 HEADER_RE = r'(?m)^\[([A-Za-z0-9_]+) "(.*)"\]$'
-SITE_GAME_ID_RE = r'(?m)^\[Site "https?://lichess\.org/([A-Za-z0-9]{8})"\]$'
+# Site is https://lichess.org/<id> in older dumps and https://lichess.org/game/<id> in recent
+# ones (seen in 2026-10; 2017-01 still has the old form).
+SITE_GAME_ID_RE = r'(?m)^\[Site "https?://lichess\.org/(?:game/)?([A-Za-z0-9]{8})"\]$'
+MAX_REJECT_SHARE = 0.0001
 MOVETEXT_RE = r"(?s)\n[ \t]*\n(.*?)\s*$"
 CHUNK_ID_RE = r"chunk-(\d+)"
 
@@ -189,6 +195,7 @@ def run(
         "quarantine_by_rule": rules,
         "chunks": len(paths),
         "dq03_reconciled": bronze_rows + quarantine_rows == expected,
+        "reject_share": round(quarantine_rows / expected, 6) if expected else 0.0,
         "dq04_unique_ids": distinct_ids == bronze_rows,
         "seconds": round(time.monotonic() - started, 1),
     }
@@ -237,9 +244,15 @@ def record(rec: RunRecorder, spark: SparkSession, result: dict[str, Any]) -> Non
 
 
 def check(result: dict[str, Any]) -> None:
+    label = Scope(result["month"], result["slice"]).label
     if not (result["dq03_reconciled"] and result["dq04_unique_ids"]):
-        label = Scope(result["month"], result["slice"]).label
         raise SystemExit(f"bronze {label}: reconciliation failed")
+    if result["reject_share"] > MAX_REJECT_SHARE:
+        raise SystemExit(
+            f"bronze {label}: {result['quarantine_rows']} of {result['manifest_games']} games "
+            f"quarantined ({result['reject_share']:.2%} > {MAX_REJECT_SHARE:.2%}): "
+            f"{result['quarantine_by_rule']}; sample: quarantine.games layer='bronze'"
+        )
 
 
 if __name__ == "__main__":
