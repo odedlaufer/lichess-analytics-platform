@@ -62,3 +62,21 @@ def test_loader_columns_match_each_table_except_loaded_at(table: Table, ddl_file
 
 def test_each_table_has_its_own_reconciliation_stage() -> None:
     assert len({t.stage for t in TABLES}) == len(TABLES)
+
+
+@pytest.mark.parametrize(
+    ("reconciled_expected", "silver_now", "skip"),
+    [
+        ("10680708\n", 10_680_708, True),  # loaded and unchanged
+        ("0\n", 10_680_708, False),  # an early load reconciled 0 = 0: the 2017-01 bug
+        ("", 10_680_708, False),  # never reconciled
+        ("4770357\n", 4_770_000, False),  # month reprocessed since: different count
+        ("0\n", 0, True),  # empty in silver and loaded empty (time stats before 2017-04)
+    ],
+)
+def test_already_loaded_only_when_the_reconciled_count_is_todays_silver(
+    reconciled_expected: str, silver_now: int, skip: bool
+) -> None:
+    from warehouse.load import already_loaded
+
+    assert already_loaded(reconciled_expected, silver_now) is skip

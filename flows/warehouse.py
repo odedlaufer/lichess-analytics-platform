@@ -16,13 +16,16 @@ from prefect import flow, get_run_logger
 from flows.pipeline import run_stage
 from ops.clickhouse import ClickHouseHTTP
 from ops.months import months_between
-from warehouse.load import TABLES, reconciled_sql
+from warehouse.load import TABLES, already_loaded, reconciled_expected_sql, silver_count_sql
 
 
 def loaded(ch: ClickHouseHTTP, month: str) -> bool:
-    """Every warehouse table of the month reconciled (games, time stats, eval stats)."""
+    """Every warehouse table of the month loaded with today's silver count (DQ-12)."""
     return all(
-        ch.query(reconciled_sql(month, table) + " FORMAT TSV").strip() not in ("", "0")
+        already_loaded(
+            ch.query(reconciled_expected_sql(month, table)),
+            int(ch.query(silver_count_sql(month, table)).strip()),
+        )
         for table in TABLES
     )
 

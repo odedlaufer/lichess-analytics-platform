@@ -11,6 +11,12 @@ finalize (month-level reconciliation, duplicates across slices) -> maintenance -
 
 Rerunning resumes: the slicer skips finished slices, slices with a _done marker are skipped
 here, and every stage is idempotent. If anything fails the slicer is stopped.
+
+    make smoke [M=2013-01]
+
+The same flow on a small month in small chunks (several slices in ~3 minutes), from scratch
+(`fresh` deletes the month's raw/ slices and markers first) and with a forced ClickHouse load:
+a quick end-to-end check of every stage before a long run on a large month.
 """
 
 import argparse
@@ -24,7 +30,7 @@ from typing import Any, Protocol
 from prefect import flow, get_run_logger
 
 from flows.pipeline import run_stage
-from ingest.slicer import DEFAULT_SLICE_CHUNKS
+from ingest.slicer import DEFAULT_CHUNK_BYTES, DEFAULT_SLICE_CHUNKS
 from ops.months import validate_month
 
 POLL_S = 10.0
@@ -36,6 +42,10 @@ AFTER_SLICES = ("slice-finalize", "maintenance", "ch-load")
 class Store(Protocol):
     def get_json(self, key: str) -> dict[str, Any] | None: ...
     def exists(self, key: str) -> bool: ...
+
+
+class Deleter(Protocol):
+    def delete_prefix(self, prefix: str) -> int: ...
 
 
 def slice_key(month: str, k: int, name: str) -> str:
@@ -96,21 +106,36 @@ def process_slices(
         k += 1
 
 
-def start_slicer(
-    month: str, slice_chunks: int, ahead: int, log_path: Path
-) -> subprocess.Popen[bytes]:
+def slicer_cmd(month: str, slice_chunks: int, ahead: int, chunk_mb: int) -> list[str]:
+    return [
+        "make",
+        "slice",
+        f"M={month}",
+        f"SLICE_CHUNKS={slice_chunks}",
+        f"AHEAD={ahead}",
+        f"CHUNK_MB={chunk_mb}",
+    ]
+
+
+def start_fresh(store: Deleter, month: str) -> int:
+    """Delete the month's raw/ objects (slices, markers, manifests): the next run starts over."""
+    return store.delete_prefix(f"raw/{validate_month(month)}/")
+
+
+def start_slicer(cmd: list[str], log_path: Path) -> subprocess.Popen[bytes]:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("ab") as out:
-        return subprocess.Popen(
-            ["make", "slice", f"M={month}", f"SLICE_CHUNKS={slice_chunks}", f"AHEAD={ahead}"],
-            stdout=out,
-            stderr=subprocess.STDOUT,
-        )
+        return subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT)
 
 
 @flow(name="process-month-sliced")
 def process_month_sliced(
-    month: str, slice_chunks: int = DEFAULT_SLICE_CHUNKS, ahead: int = DEFAULT_AHEAD
+    month: str,
+    slice_chunks: int = DEFAULT_SLICE_CHUNKS,
+    ahead: int = DEFAULT_AHEAD,
+    chunk_mb: int = DEFAULT_CHUNK_BYTES >> 20,
+    fresh: bool = False,
+    force_load: bool = False,
 ) -> int:
     from ingest.slicer import s3_slice_sink
 
@@ -118,7 +143,9 @@ def process_month_sliced(
     validate_month(month)
     store = s3_slice_sink(os.environ["LAKE_BUCKET"])
     log_path = Path(os.environ.get("DATA_DIR", "data")) / "logs" / f"slice-{month}.log"
-    slicer = start_slicer(month, slice_chunks, ahead, log_path)
+    if fresh:
+        logger.info(f"SLICE {month}: fresh start, removed {start_fresh(store, month)} raw objects")
+    slicer = start_slicer(slicer_cmd(month, slice_chunks, ahead, chunk_mb), log_path)
     logger.info(f"SLICE {month}: slicer started (pid {slicer.pid}, log {log_path})")
     try:
         n = process_slices(
@@ -139,7 +166,8 @@ def process_month_sliced(
             slicer.wait(timeout=60)
     logger.info(f"SLICE {month}: {n} slices done")
     for target in AFTER_SLICES:
-        run_stage.with_options(name=target, task_run_name=f"{target}-{month}")(target, month)
+        extra = {"FORCE": "1"} if force_load and target == "ch-load" else None
+        run_stage.with_options(name=target, task_run_name=f"{target}-{month}")(target, month, extra)
     return n
 
 
@@ -148,8 +176,13 @@ def main() -> None:
     parser.add_argument("--month", required=True)
     parser.add_argument("--slice-chunks", type=int, default=DEFAULT_SLICE_CHUNKS)
     parser.add_argument("--ahead", type=int, default=DEFAULT_AHEAD)
+    parser.add_argument("--chunk-mb", type=int, default=DEFAULT_CHUNK_BYTES >> 20)
+    parser.add_argument("--fresh", action="store_true", help="delete the month's raw/ first")
+    parser.add_argument("--force-load", action="store_true", help="reload ClickHouse")
     args = parser.parse_args()
-    process_month_sliced(args.month, args.slice_chunks, args.ahead)
+    process_month_sliced(
+        args.month, args.slice_chunks, args.ahead, args.chunk_mb, args.fresh, args.force_load
+    )
 
 
 if __name__ == "__main__":
