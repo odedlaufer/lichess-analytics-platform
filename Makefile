@@ -226,8 +226,8 @@ backfill: ## Prefect backfill, one month at a time, skips complete months: make 
 	uv run python -m flows.pipeline --from $(FROM) --to $(TO)
 
 
-smoke: ## Quick end-to-end check (~3 min): small month, small chunks, several slices, from scratch, forced ClickHouse load: make smoke [M=2013-01]
-	uv run python -m flows.sliced --month $(or $(M),2013-01) --slice-chunks 4 --chunk-mb 8 --fresh --force-load
+smoke: ## Quick end-to-end check (~3 min): small month, one chunk per slice (2013-01: 3 slices), from scratch, forced ClickHouse load: make smoke [M=2013-01]
+	uv run python -m flows.sliced --month $(or $(M),2013-01) --slice-chunks 1 --chunk-mb 8 --fresh --force-load
 	@$(MAKE) --no-print-directory recon-report FROM=$(or $(M),2013-01) TO=$(or $(M),2013-01) REQUIRE_CH=1
 
 measure: ## Run a month end to end and measure peak memory, OOM kills, disk, reconciliation: make measure M=2017-01 [TARGET=month-sliced]

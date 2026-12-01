@@ -14,7 +14,8 @@ here, and every stage is idempotent. If anything fails the slicer is stopped.
 
     make smoke [M=2013-01]
 
-The same flow on a small month in small chunks (several slices in ~3 minutes), from scratch
+The same flow on a small month, one chunk per slice (2013-01: 3 slices, ~3 minutes; a chunk
+is never smaller than one ~32 MiB zstd frame of the source file), from scratch
 (`fresh` deletes the month's raw/ slices and markers first) and with a forced ClickHouse load:
 a quick end-to-end check of every stage before a long run on a large month.
 """
