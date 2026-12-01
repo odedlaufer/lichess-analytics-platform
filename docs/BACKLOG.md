@@ -1,7 +1,5 @@
 # Backlog (final phase)
 
-- **Project start script**: stop every container of other local projects (by
-  `com.docker.compose.project` label, all profiles) and start only this project's services.
 - **Frontend** for the analytics.
 - **Presentation** of the project.
 
@@ -16,8 +14,8 @@
   not fit as is; needs a plan (one month at a time, what is kept, or more space).
 
 ## Final phase: showing the project (after Phase 6)
-- **One command to run it** for a recruiter: stop other projects' containers, start only this
-  one, open the dashboards (extends the start-script item above).
+- **One command to run it** for a recruiter: done as `make focus` / `make unfocus` (stop other
+  containers, start only this project, print the links; restart the others afterwards).
 - **Frontend**: a small page with the key visualizations, if Superset alone does not show it well.
 - **Deployed website**: a public URL with the results (static charts and headline numbers; the
   full stack does not run in the cloud for free).
