@@ -10,7 +10,7 @@ PROFILES ?= lake
 ALL_PROFILES := lake spark stream olap orch bi
 COMPOSE := docker compose $(addprefix --profile ,$(PROFILES))
 
-.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced focus unfocus
+.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced focus unfocus measure
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -225,6 +225,10 @@ month: ## Whole pipeline for one month (so far: download -> chunk -> bronze -> s
 backfill: ## Prefect backfill, one month at a time, skips complete months: make backfill FROM=2013-01 TO=2016-12
 	uv run python -m flows.pipeline --from $(FROM) --to $(TO)
 
+
+measure: ## Run a month end to end and measure peak memory, OOM kills, disk, reconciliation: make measure M=2017-01 [TARGET=month-sliced]
+	@test -n "$(M)" || (echo "usage: make measure M=YYYY-MM" && exit 1)
+	uv run python -m tools.measure --month $(M) --target $(or $(TARGET),month-sliced)
 
 bench: ## BM-1 throughput vs month size: make bench MONTHS="2013-01 2016-01" [VARIANT=baseline]
 	uv run python -m benchmarks.bm1 --variant $(or $(VARIANT),baseline) $(MONTHS)
