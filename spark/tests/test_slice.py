@@ -83,6 +83,7 @@ def write_slices(tmp: Path) -> None:
 def main() -> None:
     # A silver reject in a 3-game slice is 33%: relax DQ-08 for this fixture only.
     silver.PARSE_SUCCESS_MIN = 0.5
+    bronze.MAX_REJECT_SHARE = 0.5  # slice 0 quarantines 1 of its 3 games on purpose
     spark = SparkSession.builder.master("local[2]").appName("test-slice").getOrCreate()
     tmp = Path(tempfile.mkdtemp())
     root = f"file://{tmp}"

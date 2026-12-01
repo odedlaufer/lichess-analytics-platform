@@ -36,6 +36,16 @@ CHUNK0 = (
     + game("eeeeeeee", moves="0-1")  # no moves (abandoned)
 )
 CHUNK1 = game("ffffffff") + game("aaaaaaaa", white="second-copy")  # dup id across chunks
+# A 2026-10 record as Lichess writes it now (players renamed): Site is .../game/<id>.
+CHUNK1 += (
+    '[Event "Rated Blitz game"]\n[Site "https://lichess.org/game/4MunZ6ZZ"]\n'
+    '[Date "2026.10.03"]\n[Round "-"]\n[White "player-a"]\n[Black "player-b"]\n'
+    '[Result "1-0"]\n[UTCDate "2026.10.03"]\n[UTCTime "13:30:38"]\n[WhiteElo "1650"]\n'
+    '[BlackElo "1642"]\n[WhiteRatingDiff "+5"]\n[BlackRatingDiff "-6"]\n[ECO "C44"]\n'
+    '[Opening "Scotch Game: Göring Gambit, Double Pawn Sacrifice"]\n[TimeControl "180+2"]\n'
+    '[Termination "Normal"]\n\n'
+    "1. e4 { [%eval 0.18] [%clk 0:03:00] } 1... e5 { [%eval 0.22] [%clk 0:03:00] } 1-0\n\n"
+)
 
 
 def check(name: str, cond: bool) -> None:
@@ -54,10 +64,10 @@ def main() -> None:
         (raw / "chunk-00001.pgn").write_text(CHUNK1)
         manifest = {
             "month": MONTH,
-            "games_total": 8,
+            "games_total": 9,
             "chunks": [
                 {"key": f"raw/{MONTH}/chunk-00000.pgn", "games": 6},
-                {"key": f"raw/{MONTH}/chunk-00001.pgn", "games": 2},
+                {"key": f"raw/{MONTH}/chunk-00001.pgn", "games": 3},
             ],
         }
         (raw / "_manifest.json").write_text(json.dumps(manifest))
@@ -68,7 +78,7 @@ def main() -> None:
 
         check("dq03 reconciled", result["dq03_reconciled"])
         check("dq04 unique ids", result["dq04_unique_ids"])
-        check("bronze rows = 5", result["bronze_rows"] == 5)
+        check("bronze rows = 6", result["bronze_rows"] == 6)
         check(
             "quarantine rules",
             result["quarantine_by_rule"]
@@ -93,7 +103,17 @@ def main() -> None:
         )
 
         again = bronze.run(spark, MONTH, root)  # idempotent rerun
-        check("rerun same counts", again["bronze_rows"] == 5 and again["quarantine_rows"] == 3)
+        check("rerun same counts", again["bronze_rows"] == 6 and again["quarantine_rows"] == 3)
+        check("new Site form gives the game id", "4MunZ6ZZ" in rows)
+        check("new Site form keeps headers", rows["4MunZ6ZZ"]["headers"]["ECO"] == "C44")
+        check("reject share", result["reject_share"] == round(3 / 9, 6))
+        try:
+            bronze.check(result)  # 3 of 9 quarantined: far above MAX_REJECT_SHARE
+            check("too many rejects fail the job", False)
+        except SystemExit as err:
+            check("too many rejects fail the job", "missing_game_id" in str(err))
+        bronze.check({**result, "quarantine_rows": 0, "reject_share": 0.0})  # a clean month passes
+        check("clean month passes the reject check", True)
         print("TEST ALL PASSED")
     finally:
         spark.stop()
