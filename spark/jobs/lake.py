@@ -72,6 +72,26 @@ class Scope:
         return F.lit(self.slice).cast("int").alias("slice")
 
 
+def ensure_slice_column(spark: SparkSession, path: str, scope: Scope) -> None:
+    """Before a slice write: add the nullable `slice` column to a table written before Phase 5.
+
+    A slice write's replaceWhere names `slice`, and Delta resolves it against the table's
+    current schema before `mergeSchema` could add the column, so the column must exist first.
+    Existing rows read NULL (= written by a whole-month run). No-op for whole-month writes,
+    for tables that already have it, and when the table does not exist yet.
+    """
+    if scope.slice is None:
+        return
+    from pyspark.errors import AnalysisException
+
+    try:
+        columns = spark.read.format("delta").load(path).columns
+    except AnalysisException:  # no table yet: the write creates it with the column
+        return
+    if "slice" not in columns:
+        spark.sql(f"ALTER TABLE delta.`{path}` ADD COLUMNS (slice INT)")
+
+
 def slice_prefix(root: str, month: str, k: int) -> str:
     return f"{root}/raw/{month}/slice-{k:02d}/"
 

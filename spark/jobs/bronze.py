@@ -28,6 +28,7 @@ from spark.jobs.guard import DEFAULT_TIMEOUT_MIN, JobGuard
 from spark.jobs.lake import (
     DEFAULT_LAKE_ROOT,
     Scope,
+    ensure_slice_column,
     read_manifest,
     read_slice_manifest,
     stage_metrics,
@@ -146,6 +147,8 @@ def run(
     quarantine_path = table_path(root, "quarantine", "games")
 
     bronze, quarantine = split_bronze_quarantine(parse_games(read_raw(spark, paths), month), scope)
+    ensure_slice_column(spark, bronze_path, scope)
+    ensure_slice_column(spark, quarantine_path, scope)
 
     (
         bronze.write.format("delta")

@@ -35,7 +35,13 @@ from pyspark.sql import functions as F
 from ops.dq import dq_row
 from ops.runs import RunRecorder, default_sink
 from spark.jobs.guard import DEFAULT_TIMEOUT_MIN, JobGuard
-from spark.jobs.lake import DEFAULT_LAKE_ROOT, Scope, stage_metrics, table_path
+from spark.jobs.lake import (
+    DEFAULT_LAKE_ROOT,
+    Scope,
+    ensure_slice_column,
+    stage_metrics,
+    table_path,
+)
 from spark.jobs.silver import TIME_CONTROL_RE
 
 CLK_RE = r"\[%clk (\d+:\d{2}:\d{2}(?:\.\d+)?)\]"
@@ -183,6 +189,7 @@ def source(spark: SparkSession, root: str, scope: Scope) -> DataFrame:
 
 
 def write_month(df: DataFrame, root: str, name: str, scope: Scope) -> None:
+    ensure_slice_column(df.sparkSession, table_path(root, "silver", name), scope)
     (
         df.withColumn("slice", scope.slice_col())
         .write.format("delta")

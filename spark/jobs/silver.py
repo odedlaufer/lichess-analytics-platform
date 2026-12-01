@@ -26,7 +26,13 @@ from ops.dq import dq_row, header_drift, previous_header_keys
 from ops.runs import RunRecorder, default_sink
 from spark.jobs.contracts import contract_errors
 from spark.jobs.guard import DEFAULT_TIMEOUT_MIN, JobGuard
-from spark.jobs.lake import DEFAULT_LAKE_ROOT, Scope, stage_metrics, table_path
+from spark.jobs.lake import (
+    DEFAULT_LAKE_ROOT,
+    Scope,
+    ensure_slice_column,
+    stage_metrics,
+    table_path,
+)
 
 PARSE_SUCCESS_MIN = 0.9999
 ELO_MIN, ELO_MAX = 400, 3500
@@ -186,6 +192,8 @@ def run(
 
     bronze = spark.read.format("delta").load(bronze_path).where(scope.rows())
     silver, quarantine = split_silver_quarantine(transform(bronze, month), scope)
+    ensure_slice_column(spark, silver_path, scope)
+    ensure_slice_column(spark, quarantine_path, scope)
 
     (
         silver.write.format("delta")
