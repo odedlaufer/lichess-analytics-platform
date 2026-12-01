@@ -212,3 +212,99 @@ def test_backpressure_waits_for_the_previous_slice_to_be_done(tmp_path: Path) ->
     assert manifest["slices"] > 2
     assert waits  # it had to wait for the pipeline at least once
     assert all(n == 1 for n in waits)  # never more than one undone slice ahead
+
+
+class Clock:
+    """Fake time: sleeping advances it; the network can be down until a given time."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, s: float) -> None:
+        self.sleeps.append(s)
+        self.now += s
+
+
+class DownUntil(Source):
+    """DNS / Wi-Fi down: every open fails until `until` on the clock, after a first drop."""
+
+    def __init__(self, data: bytes, clock: Clock, drop_at: int, until: float) -> None:
+        super().__init__(data)
+        self.clock, self.drop_at, self.until, self.dropped = clock, drop_at, until, False
+
+    def open(self, offset: int) -> Iterator[bytes]:
+        self.opens.append(offset)
+        if self.dropped and self.clock() < self.until:
+            raise httpx.ConnectError("[Errno 8] nodename nor servname provided, or not known")
+        pos = offset
+        while pos < len(self.data):
+            if not self.dropped and pos >= self.drop_at:
+                self.dropped = True
+                raise httpx.ReadTimeout("The read operation timed out")
+            piece = self.data[pos : pos + 777]
+            pos += len(piece)
+            yield piece
+
+
+def outage_slicer(src: Source, sink: Sink, tmp: Path, clock: Clock, **kw: Any) -> Slicer:
+    return Slicer(
+        MONTH,
+        src,
+        sink,
+        tmp,
+        chunk_bytes=1_500,
+        slice_chunks=3,
+        ahead=100,
+        sleep=clock.sleep,
+        clock=clock,
+        **kw,
+    )
+
+
+def test_ten_minute_outage_is_waited_out(tmp_path: Path) -> None:
+    raw = make_month()
+    data = pzstd(raw)
+    clock, sink = Clock(), Sink()
+    src = DownUntil(data, clock, drop_at=len(data) // 2, until=600)
+    manifest = outage_slicer(src, sink, tmp_path, clock).run()
+    assert sink.reassemble() == raw
+    assert manifest["restarts"] > 5  # the old limit of 5 retries would have failed here
+    assert max(clock.sleeps) == 60  # backoff capped at a minute
+    assert clock.sleeps[:3] == [2, 4, 8]
+
+
+def test_outage_longer_than_the_budget_gives_up(tmp_path: Path) -> None:
+    data = pzstd(make_month())
+    clock = Clock()
+    src = DownUntil(data, clock, drop_at=len(data) // 2, until=10**9)
+    with pytest.raises(httpx.ConnectError):
+        outage_slicer(src, Sink(), tmp_path, clock, max_outage_s=20 * 60).run()
+    assert 20 * 60 < clock.now < 20 * 60 + 61  # gave up right after the budget, not before
+
+
+def test_a_failure_after_progress_is_not_a_stall(tmp_path: Path) -> None:
+    raw = make_month()
+    data = pzstd(raw)
+    sink = Sink()
+    # One drop after data flowed: retried even with max_restarts=0 (the old rule gave up).
+    src = Source(data, fail_at=len(data) // 4, fail_times=1)
+    manifest = slicer(src, sink, tmp_path, max_restarts=0).run()
+    assert sink.reassemble() == raw
+    assert manifest["restarts"] == 1
+
+
+def test_waiting_for_the_pipeline_resets_the_outage_clock(tmp_path: Path) -> None:
+    clock, sink = Clock(), Sink()
+
+    def pipeline_wait(s: float) -> None:  # the pipeline takes 3 hours to finish slice 0
+        clock.now += 3 * 3600
+        sink.json[f"raw/{MONTH}/slice-00/_done"] = {}
+
+    s = Slicer(MONTH, Source(b""), sink, tmp_path, ahead=1, sleep=pipeline_wait, clock=clock)
+    s.wait_for_room(1)
+    assert clock.now == 3 * 3600
+    assert s.last_byte_at == clock.now  # an outage right after this starts counting from now

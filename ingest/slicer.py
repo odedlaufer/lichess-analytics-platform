@@ -56,7 +56,12 @@ class TruncatedStreamError(ConnectionError):
     """The stream ended inside a frame (a dropped connection, not a malformed file)."""
 
 
-# Failures that restart the current slice (up to max_restarts): network and decompression.
+# Failures that restart the current slice: network and decompression. A run gives up only after
+# max_outage_s without receiving a single byte (e.g. Wi-Fi or DNS down for 15 min), or after
+# max_restarts failures in a row that got no further into the file than the one before (a
+# persistent fault, e.g. a truncated file). Waits between attempts: 2, 4, 8 ... 60 s.
+DEFAULT_MAX_OUTAGE_S = 15 * 60
+DEFAULT_MAX_RESTARTS = 30
 RESTARTABLE = (OSError, httpx.TransportError, zstandard.ZstdError)
 
 
@@ -173,12 +178,17 @@ class Slicer:
         slice_chunks: int = DEFAULT_SLICE_CHUNKS,
         ahead: int = 1,
         poll_s: float = 10.0,
-        max_restarts: int = 5,
+        max_restarts: int = DEFAULT_MAX_RESTARTS,
+        max_outage_s: float = DEFAULT_MAX_OUTAGE_S,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.month, self.source, self.sink, self.tmp = month, source, sink, tmp
         self.chunk_bytes, self.slice_chunks = chunk_bytes, slice_chunks
         self.ahead, self.poll_s, self.max_restarts, self.sleep = ahead, poll_s, max_restarts, sleep
+        self.max_outage_s, self.clock = max_outage_s, clock
+        self.last_byte_at = clock()  # when the network last delivered anything
+        self.high_water = 0  # furthest file offset ever received
         self.sha = hashlib.sha256()
         self.hashed_from_start = True  # false once anything was skipped (resume)
         self.hashed_upto = 0
@@ -200,8 +210,12 @@ class Slicer:
     def wait_for_room(self, k: int) -> None:
         """Backpressure: slice k may start once slice k - ahead is retired."""
         older = k - self.ahead
+        waited = False
         while older >= 0 and not self.sink.exists(self.prefix(older) + "_done"):
             self.sleep(self.poll_s)
+            waited = True
+        if waited:  # waiting for the pipeline is not a network outage
+            self.last_byte_at = self.clock()
 
     # ---- one slice -------------------------------------------------------------------------
     def _hash(self, offset: int, chunk: bytes) -> bytes:
@@ -216,8 +230,10 @@ class Slicer:
     def _stream(self, offset: int) -> Iterator[bytes]:
         pos = offset
         for chunk in self.source.open(offset):
-            yield self._hash(pos, chunk)
             pos += len(chunk)
+            self.last_byte_at = self.clock()
+            self.high_water = max(self.high_water, pos)
+            yield self._hash(pos - len(chunk), chunk)
 
     def _frames_from(self, offset: int, skip: int) -> Iterator[tuple[Frame, int]]:
         """(frame, decompressed bytes to skip in it): only the first frame starts mid-frame."""
@@ -297,6 +313,8 @@ class Slicer:
         if slices and not slices[-1].last:
             self.hashed_from_start = False  # resuming: earlier bytes are not re-read
         restarts = 0
+        stalled = 0  # failures in a row that got no further into the file
+        high_water_at_failure = -1
         items: Iterator[tuple[Frame, int]] | None = None
         while not slices or not slices[-1].last:
             k = len(slices)
@@ -317,11 +335,29 @@ class Slicer:
             except RESTARTABLE as err:
                 items = None
                 restarts += 1
-                if restarts > self.max_restarts:
+                stalled = stalled + 1 if self.high_water <= high_water_at_failure else 0
+                high_water_at_failure = self.high_water
+                outage = self.clock() - self.last_byte_at
+                if stalled > self.max_restarts or outage > self.max_outage_s:
+                    log.error(
+                        "slice %d: giving up after %d failures in a row without progress, "
+                        "%.0f s without data (%s)",
+                        k,
+                        stalled,
+                        outage,
+                        err,
+                    )
                     raise
-                log.warning("slice %d interrupted (%s); restarting it", k, err)
+                wait = min(60.0, 2.0 ** (stalled + 1))
+                log.warning(
+                    "slice %d interrupted (%s); %.0f s without data, retrying in %.0f s",
+                    k,
+                    err,
+                    outage,
+                    wait,
+                )
                 self.hashed_from_start = False
-                self.sleep(min(60.0, 2.0**restarts))
+                self.sleep(wait)
         sha = self.sha.hexdigest() if self.hashed_from_start else None
         if sha and expected_sha256 and sha != expected_sha256:
             raise ValueError(f"{self.month}: SHA-256 {sha} != published {expected_sha256}")
@@ -406,6 +442,12 @@ def main() -> None:
     parser.add_argument("--slice-chunks", type=int, default=DEFAULT_SLICE_CHUNKS)
     parser.add_argument("--ahead", type=int, default=1)
     parser.add_argument("--no-wait", action="store_true", help="no backpressure (standalone test)")
+    parser.add_argument(
+        "--max-outage-min",
+        type=float,
+        default=DEFAULT_MAX_OUTAGE_S / 60,
+        help="give up after this many minutes without receiving any data",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     month = validate_month(args.month)
@@ -420,6 +462,7 @@ def main() -> None:
         data_dir / "tmp" / f"slices-{month}",
         slice_chunks=args.slice_chunks,
         ahead=10**6 if args.no_wait else args.ahead,
+        max_outage_s=args.max_outage_min * 60,
     )
     with RunRecorder("slice", month, default_sink()) as rec:
         m = slicer.run(expected)
