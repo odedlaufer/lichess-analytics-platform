@@ -71,7 +71,7 @@ def test_sampler_keeps_peaks_min_available_and_writes_samples(tmp_path: Path) ->
             (
                 6_000 * 1024,
                 "lichess-seaweedfs-1\t900MiB / 2GiB\n"
-                "lichess-spark-submit-run-bb22\t1.5GiB / 2GiB\nbad\t-- / --\n",
+                "lichess-spark-submit-run-bb22\t1.5GiB / 2GiB\nbad\t-- / --\n--\t0B / 0B\n",
             ),
         ]
     )

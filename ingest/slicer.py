@@ -310,7 +310,15 @@ class Slicer:
         started = time.monotonic()
         self.tmp.mkdir(parents=True, exist_ok=True)
         slices = self.completed()
-        if slices and not slices[-1].last:
+        month_key = f"raw/{self.month}/_manifest.json"
+        if slices and slices[-1].last:
+            existing = self.sink.get_json(month_key)
+            if existing is not None:
+                # Already sliced (a rerun, e.g. the flow resuming): nothing to download, and
+                # the existing manifest keeps the SHA-256 verified by the original run.
+                log.info("%s: already sliced (%d slices); nothing to do", self.month, len(slices))
+                return existing
+        if slices:
             self.hashed_from_start = False  # resuming: earlier bytes are not re-read
         restarts = 0
         stalled = 0  # failures in a row that got no further into the file

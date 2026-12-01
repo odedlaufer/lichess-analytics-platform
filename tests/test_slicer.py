@@ -308,3 +308,29 @@ def test_waiting_for_the_pipeline_resets_the_outage_clock(tmp_path: Path) -> Non
     s.wait_for_room(1)
     assert clock.now == 3 * 3600
     assert s.last_byte_at == clock.now  # an outage right after this starts counting from now
+
+
+def test_rerun_of_a_finished_month_downloads_nothing_and_keeps_its_manifest(tmp_path: Path) -> None:
+    data = pzstd(make_month())
+    sha = hashlib.sha256(data).hexdigest()
+    sink = Sink()
+    first = slicer(Source(data), sink, tmp_path).run(sha)
+    rerun_src = Source(data)
+    again = slicer(rerun_src, sink, tmp_path).run(sha)  # used to fail: SHA-256 of nothing
+    assert rerun_src.opens == []  # not a byte downloaded
+    assert again == first
+    assert again["sha256_verified"] is True
+
+
+def test_month_manifest_missing_after_the_last_slice_is_rebuilt_unverified(tmp_path: Path) -> None:
+    raw = make_month()
+    data = pzstd(raw)
+    sink = Sink()
+    slicer(Source(data), sink, tmp_path).run(hashlib.sha256(data).hexdigest())
+    del sink.json[f"raw/{MONTH}/_manifest.json"]  # crash between last slice and month manifest
+    src = Source(data)
+    m = slicer(src, sink, tmp_path).run(hashlib.sha256(data).hexdigest())
+    assert src.opens == []
+    assert sink.reassemble() == raw
+    assert m["games_total"] == 400
+    assert m["sha256_verified"] is False  # nothing re-read, so nothing to verify
