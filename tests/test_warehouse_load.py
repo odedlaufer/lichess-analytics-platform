@@ -32,6 +32,7 @@ def test_insert_selects_one_month_as_dump_version_2() -> None:
     assert "WHERE month = '2016-01'" in sql
     assert "'dump' AS source" in sql
     assert "toUInt8(2) AS version" in sql
+    assert sql.endswith("input_format_parquet_max_block_size = 8192")  # low-memory load
 
 
 def test_counts_compare_the_same_month() -> None:

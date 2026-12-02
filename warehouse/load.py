@@ -116,13 +116,23 @@ def target_columns(table: Table = GAMES) -> list[str]:
     return names
 
 
+# Small blocks, one thread. Measured on 40M silver rows over S3 under the 3 GB ClickHouse
+# limit: default settings peak at 1.25 GiB (2026-10 on the laptop failed at 2.31 GiB with
+# 95M rows); these peak at 535 MiB and were also the fastest (110 s vs 146 s).
+LOAD_SETTINGS = (
+    "max_threads = 1, max_insert_threads = 1, min_insert_block_size_rows = 65536, "
+    "min_insert_block_size_bytes = 16777216, max_block_size = 8192, "
+    "input_format_parquet_max_block_size = 8192"
+)
+
+
 def insert_sql(month: str, table: Table = GAMES) -> str:
     """INSERT with an explicit column list: ClickHouse maps INSERT ... SELECT by position."""
     m = validate_month(month)
     cols = ", ".join(target_columns(table))
     return (
         f"INSERT INTO {table.target} ({cols}) SELECT {table.columns} "
-        f"FROM {table.silver} WHERE month = '{m}'"
+        f"FROM {table.silver} WHERE month = '{m}' SETTINGS {LOAD_SETTINGS}"
     )
 
 
