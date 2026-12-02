@@ -180,6 +180,7 @@ class Slicer:
         poll_s: float = 10.0,
         max_restarts: int = DEFAULT_MAX_RESTARTS,
         max_outage_s: float = DEFAULT_MAX_OUTAGE_S,
+        max_slices: int | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -187,6 +188,8 @@ class Slicer:
         self.chunk_bytes, self.slice_chunks = chunk_bytes, slice_chunks
         self.ahead, self.poll_s, self.max_restarts, self.sleep = ahead, poll_s, max_restarts, sleep
         self.max_outage_s, self.clock = max_outage_s, clock
+        # A sample (the demo): stop after max_slices slices; the month manifest says so.
+        self.max_slices = max_slices
         self.last_byte_at = clock()  # when the network last delivered anything
         self.high_water = 0  # furthest file offset ever received
         self.sha = hashlib.sha256()
@@ -281,6 +284,9 @@ class Slicer:
                 if slice_full:
                     info.next_frame_offset = frame.offset
                     info.next_skip_bytes = frame_skip + (nxt - in_frame_from)
+                    if self.max_slices is not None and info.slice + 1 >= self.max_slices:
+                        info.last = True  # a sample ends here; the rest is not read
+                        return self._commit(info), None
                     return self._commit(info), (frame, info.next_skip_bytes)
                 pos = nxt
         if carry:
@@ -313,6 +319,11 @@ class Slicer:
         month_key = f"raw/{self.month}/_manifest.json"
         if slices and slices[-1].last:
             existing = self.sink.get_json(month_key)
+            if existing is not None and existing.get("sample") and self.max_slices is None:
+                raise ValueError(
+                    f"{self.month} holds a sample of {existing['slices']} slice(s), not the "
+                    "whole month: rerun with FRESH=1 to process it fully"
+                )
             if existing is not None:
                 # Already sliced (a rerun, e.g. the flow resuming): nothing to download, and
                 # the existing manifest keeps the SHA-256 verified by the original run.
@@ -366,7 +377,9 @@ class Slicer:
                 )
                 self.hashed_from_start = False
                 self.sleep(wait)
-        sha = self.sha.hexdigest() if self.hashed_from_start else None
+        # A sample reads only part of the file: its hash cannot match the published one.
+        whole = self.hashed_from_start and self.max_slices is None
+        sha = self.sha.hexdigest() if whole else None
         if sha and expected_sha256 and sha != expected_sha256:
             raise ValueError(f"{self.month}: SHA-256 {sha} != published {expected_sha256}")
         manifest = {
@@ -381,6 +394,7 @@ class Slicer:
             "source_sha256": sha,
             "sha256_verified": bool(sha and expected_sha256),
             "restarts": restarts,
+            "sample": self.max_slices is not None,
             "duration_s": round(time.monotonic() - started, 1),
             "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         }
@@ -450,6 +464,7 @@ def main() -> None:
     parser.add_argument("--slice-chunks", type=int, default=DEFAULT_SLICE_CHUNKS)
     parser.add_argument("--ahead", type=int, default=1)
     parser.add_argument("--chunk-mb", type=int, default=DEFAULT_CHUNK_BYTES >> 20)
+    parser.add_argument("--max-slices", type=int, help="stop after N slices: a sample (demo)")
     parser.add_argument("--no-wait", action="store_true", help="no backpressure (standalone test)")
     parser.add_argument(
         "--max-outage-min",
@@ -470,6 +485,7 @@ def main() -> None:
         s3_slice_sink(os.environ["LAKE_BUCKET"]),
         data_dir / "tmp" / f"slices-{month}",
         chunk_bytes=args.chunk_mb << 20,
+        max_slices=args.max_slices,
         slice_chunks=args.slice_chunks,
         ahead=10**6 if args.no_wait else args.ahead,
         max_outage_s=args.max_outage_min * 60,

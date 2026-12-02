@@ -1,0 +1,22 @@
+{
+  "month": "2026-10",
+  "target": "month-sliced",
+  "exit_code": 2,
+  "minutes": 89.3,
+  "samples": 709,
+  "peak_mib": {
+    "lichess-clickhouse-1": 996,
+    "lichess-postgres-1": 69,
+    "lichess-prefect-server-1": 178,
+    "lichess-seaweedfs-1": 1346,
+    "lichess-spark-history-1": 262,
+    "lichess-spark-master-1": 182,
+    "lichess-spark-submit-run": 1469,
+    "lichess-spark-worker-1-1": 3278,
+    "lichess-spark-worker-2-1": 3423
+  },
+  "peak_total_mib": 11205,
+  "min_mem_available_mib": 632,
+  "oom_kills": [],
+  "disk_free_gib": 35.5
+}

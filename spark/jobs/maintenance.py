@@ -7,7 +7,9 @@
   file and they average under SMALL_FILE_MIB; rewriting healthy files gains nothing.
   bronze is never compacted: it is read once by silver and once by annotations, and a
   rewrite keeps a full duplicate for the 7-day retention (ADR-013).
-- VACUUM every table with 7-day retention (168 h, Delta's default safety minimum).
+- VACUUM with 7-day retention (168 h, Delta's default safety minimum), except quarantine:
+  its old versions only hold rejects already replaced (one failed 2026-10 run left 6.4 GB),
+  so it is vacuumed with 0-hour retention like bronze (ADR-018).
 
 Per table and month: files and bytes before/after; plus a selective silver query (one day,
 one ECO code) timed before and after (median of 3).
@@ -25,11 +27,12 @@ from pyspark.sql import functions as F
 
 from ops.runs import RunRecorder, default_sink
 from spark.jobs.guard import DEFAULT_TIMEOUT_MIN, JobGuard
-from spark.jobs.lake import DEFAULT_LAKE_ROOT, stage_metrics, table_path
+from spark.jobs.lake import DEFAULT_LAKE_ROOT, stage_metrics, table_path, vacuum_now
 
 SMALL_FILE_MIB = 128
 NEVER_COMPACT = {("bronze", "games_raw")}
 RETAIN_HOURS = 168
+VACUUM_NOW = {("quarantine", "games")}
 ZORDER = {("silver", "games"): ("played_at", "eco")}
 TABLES = [
     ("bronze", "games_raw"),
@@ -156,7 +159,10 @@ def run(spark: SparkSession, month: str, root: str = DEFAULT_LAKE_ROOT) -> dict[
                 metrics = {k: met.get(k) for k in ("numFilesAdded", "numFilesRemoved")}
         after = month_files(spark, path, month)
         t = time.monotonic()
-        spark.sql(f"VACUUM delta.`{path}` RETAIN {RETAIN_HOURS} HOURS")
+        if (layer, name) in VACUUM_NOW:
+            vacuum_now(spark, path)
+        else:
+            spark.sql(f"VACUUM delta.`{path}` RETAIN {RETAIN_HOURS} HOURS")
         tables[key] = {
             "action": action,
             "before": before,

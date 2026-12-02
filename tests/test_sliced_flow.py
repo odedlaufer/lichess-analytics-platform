@@ -96,3 +96,28 @@ def test_fresh_start_deletes_only_that_months_raw_prefix() -> None:
     assert deleted == ["raw/2013-01/"]
     with pytest.raises(ValueError, match="YYYY-MM"):
         start_fresh(S(), "2013-01/../")
+
+
+def test_slicer_cmd_passes_max_slices_only_for_a_sample() -> None:
+    from flows.sliced import slicer_cmd
+
+    assert slicer_cmd("2026-10", 1, 2, 256, 1)[-1] == "MAX_SLICES=1"
+    assert not [a for a in slicer_cmd("2026-10", 100, 2, 256) if a.startswith("MAX_SLICES")]
+
+
+def test_a_failed_compaction_is_logged_not_fatal(monkeypatch: pytest.MonkeyPatch) -> None:
+    import flows.sliced as sliced
+
+    class Boom:
+        def with_options(self, **_: Any) -> "Boom":
+            return self
+
+        def __call__(self, *_: Any) -> None:
+            raise RuntimeError("make lake-compact exited 2\nmore")
+
+    monkeypatch.setattr(sliced, "run_stage", Boom())
+    logs: list[str] = []
+    sliced.compact("2026-10", logs.append)
+    assert logs == [
+        "SLICE 2026-10: lake compaction failed (make lake-compact exited 2); continuing"
+    ]

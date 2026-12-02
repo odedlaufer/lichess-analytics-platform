@@ -107,8 +107,10 @@ def process_slices(
         k += 1
 
 
-def slicer_cmd(month: str, slice_chunks: int, ahead: int, chunk_mb: int) -> list[str]:
-    return [
+def slicer_cmd(
+    month: str, slice_chunks: int, ahead: int, chunk_mb: int, max_slices: int | None = None
+) -> list[str]:
+    cmd = [
         "make",
         "slice",
         f"M={month}",
@@ -116,6 +118,21 @@ def slicer_cmd(month: str, slice_chunks: int, ahead: int, chunk_mb: int) -> list
         f"AHEAD={ahead}",
         f"CHUNK_MB={chunk_mb}",
     ]
+    return cmd + ([f"MAX_SLICES={max_slices}"] if max_slices else [])
+
+
+def compact(month: str, log: Callable[[str], None]) -> None:
+    """Reclaim the space of deleted chunks and bronze after each slice (ADR-018).
+
+    Without it a 95M-game month filled the laptop's disk; with SeaweedFS's own schedule the
+    space came back too late. A failed compaction is logged, not fatal: the next one retries.
+    """
+    try:
+        run_stage.with_options(name="lake-compact", task_run_name=f"lake-compact-{month}")(
+            "lake-compact", month
+        )
+    except Exception as err:
+        log(f"SLICE {month}: lake compaction failed ({str(err).splitlines()[0]}); continuing")
 
 
 def start_fresh(store: Deleter, month: str) -> int:
@@ -137,6 +154,7 @@ def process_month_sliced(
     chunk_mb: int = DEFAULT_CHUNK_BYTES >> 20,
     fresh: bool = False,
     force_load: bool = False,
+    max_slices: int | None = None,
 ) -> int:
     from ingest.slicer import s3_slice_sink
 
@@ -146,16 +164,21 @@ def process_month_sliced(
     log_path = Path(os.environ.get("DATA_DIR", "data")) / "logs" / f"slice-{month}.log"
     if fresh:
         logger.info(f"SLICE {month}: fresh start, removed {start_fresh(store, month)} raw objects")
-    slicer = start_slicer(slicer_cmd(month, slice_chunks, ahead, chunk_mb), log_path)
+    slicer = start_slicer(slicer_cmd(month, slice_chunks, ahead, chunk_mb, max_slices), log_path)
+
+    def process_one(k: int) -> None:
+        run_stage.with_options(
+            name="slice-process", task_run_name=f"slice-process-{month}-s{k:02d}"
+        )("slice-process", month, {"K": str(k)})
+        compact(month, logger.info)
+
     logger.info(f"SLICE {month}: slicer started (pid {slicer.pid}, log {log_path})")
     try:
         n = process_slices(
             store,
             month,
             slicer.poll,
-            lambda k: run_stage.with_options(
-                name="slice-process", task_run_name=f"slice-process-{month}-s{k:02d}"
-            )("slice-process", month, {"K": str(k)}),
+            process_one,
             logger.info,
         )
         code = slicer.wait()
@@ -180,9 +203,16 @@ def main() -> None:
     parser.add_argument("--chunk-mb", type=int, default=DEFAULT_CHUNK_BYTES >> 20)
     parser.add_argument("--fresh", action="store_true", help="delete the month's raw/ first")
     parser.add_argument("--force-load", action="store_true", help="reload ClickHouse")
+    parser.add_argument("--max-slices", type=int, help="a sample: stop after N slices (demo)")
     args = parser.parse_args()
     process_month_sliced(
-        args.month, args.slice_chunks, args.ahead, args.chunk_mb, args.fresh, args.force_load
+        args.month,
+        args.slice_chunks,
+        args.ahead,
+        args.chunk_mb,
+        args.fresh,
+        args.force_load,
+        args.max_slices,
     )
 
 

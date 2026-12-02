@@ -38,9 +38,9 @@ from spark.jobs.lake import (
     read_slice_manifest,
     slice_prefix,
     table_path,
+    vacuum_now,
     write_json,
 )
-from spark.jobs.retire import vacuum_now
 
 BRONZE_MARKER, DONE_MARKER = "_bronze", "_done"
 

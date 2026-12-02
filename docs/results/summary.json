@@ -1,0 +1,1489 @@
+{
+  "months_reconciled": 51,
+  "games_reconciled": 240967422,
+  "games_in_warehouse": 240968481,
+  "largest_month": "2026-10",
+  "months": [
+    {
+      "month": "2013-01",
+      "games": 121332,
+      "silver": 121332,
+      "quarantined": 0,
+      "clickhouse": 121332,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2013-02",
+      "games": 123961,
+      "silver": 123961,
+      "quarantined": 0,
+      "clickhouse": 123961,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2013-03",
+      "games": 158635,
+      "silver": 158635,
+      "quarantined": 0,
+      "clickhouse": 158635,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2013-04",
+      "games": 157871,
+      "silver": 157871,
+      "quarantined": 0,
+      "clickhouse": 157871,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2013-05",
+      "games": 179550,
+      "silver": 179550,
+      "quarantined": 0,
+      "clickhouse": 179550,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2013-06",
+      "games": 224679,
+      "silver": 224679,
+      "quarantined": 0,
+      "clickhouse": 224679,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2013-07",
+      "games": 293459,
+      "silver": 293459,
+      "quarantined": 0,
+      "clickhouse": 293459,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2013-08",
+      "games": 325525,
+      "silver": 325525,
+      "quarantined": 0,
+      "clickhouse": 325525,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2013-09",
+      "games": 325098,
+      "silver": 325098,
+      "quarantined": 0,
+      "clickhouse": 325098,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2013-10",
+      "games": 411039,
+      "silver": 411039,
+      "quarantined": 0,
+      "clickhouse": 411039,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2013-11",
+      "games": 487012,
+      "silver": 487012,
+      "quarantined": 0,
+      "clickhouse": 487012,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2013-12",
+      "games": 578262,
+      "silver": 578262,
+      "quarantined": 0,
+      "clickhouse": 578262,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-01",
+      "games": 697600,
+      "silver": 697600,
+      "quarantined": 0,
+      "clickhouse": 697600,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-02",
+      "games": 692394,
+      "silver": 692394,
+      "quarantined": 0,
+      "clickhouse": 692394,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-03",
+      "games": 795173,
+      "silver": 795173,
+      "quarantined": 0,
+      "clickhouse": 795173,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-04",
+      "games": 810463,
+      "silver": 810463,
+      "quarantined": 0,
+      "clickhouse": 810463,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-05",
+      "games": 905374,
+      "silver": 905374,
+      "quarantined": 0,
+      "clickhouse": 905374,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-06",
+      "games": 961868,
+      "silver": 961868,
+      "quarantined": 0,
+      "clickhouse": 961868,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-07",
+      "games": 1048440,
+      "silver": 1048440,
+      "quarantined": 0,
+      "clickhouse": 1048440,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-08",
+      "games": 1013294,
+      "silver": 1013294,
+      "quarantined": 0,
+      "clickhouse": 1013294,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-09",
+      "games": 1000056,
+      "silver": 1000056,
+      "quarantined": 0,
+      "clickhouse": 1000056,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-10",
+      "games": 1111302,
+      "silver": 1111302,
+      "quarantined": 0,
+      "clickhouse": 1111302,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-11",
+      "games": 1209291,
+      "silver": 1209291,
+      "quarantined": 0,
+      "clickhouse": 1209291,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2014-12",
+      "games": 1350176,
+      "silver": 1350176,
+      "quarantined": 0,
+      "clickhouse": 1350176,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-01",
+      "games": 1497237,
+      "silver": 1497237,
+      "quarantined": 0,
+      "clickhouse": 1497237,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-02",
+      "games": 1495553,
+      "silver": 1495553,
+      "quarantined": 0,
+      "clickhouse": 1495553,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-03",
+      "games": 1742733,
+      "silver": 1742733,
+      "quarantined": 0,
+      "clickhouse": 1742733,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-04",
+      "games": 1785418,
+      "silver": 1785418,
+      "quarantined": 0,
+      "clickhouse": 1785418,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-05",
+      "games": 2137557,
+      "silver": 2137557,
+      "quarantined": 0,
+      "clickhouse": 2137557,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-06",
+      "games": 2324106,
+      "silver": 2324106,
+      "quarantined": 0,
+      "clickhouse": 2324106,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-07",
+      "games": 2455141,
+      "silver": 2455141,
+      "quarantined": 0,
+      "clickhouse": 2455141,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-08",
+      "games": 2621861,
+      "silver": 2621861,
+      "quarantined": 0,
+      "clickhouse": 2621861,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-09",
+      "games": 2844677,
+      "silver": 2844677,
+      "quarantined": 0,
+      "clickhouse": 2844677,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-10",
+      "games": 3400418,
+      "silver": 3400418,
+      "quarantined": 0,
+      "clickhouse": 3400418,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-11",
+      "games": 3595776,
+      "silver": 3595776,
+      "quarantined": 0,
+      "clickhouse": 3595776,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2015-12",
+      "games": 4161162,
+      "silver": 4161162,
+      "quarantined": 0,
+      "clickhouse": 4161162,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-01",
+      "games": 4770357,
+      "silver": 4770357,
+      "quarantined": 0,
+      "clickhouse": 4770357,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-02",
+      "games": 5015361,
+      "silver": 5015361,
+      "quarantined": 0,
+      "clickhouse": 5015361,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-03",
+      "games": 5801234,
+      "silver": 5801234,
+      "quarantined": 0,
+      "clickhouse": 5801234,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-04",
+      "games": 5922667,
+      "silver": 5922667,
+      "quarantined": 0,
+      "clickhouse": 5922667,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-05",
+      "games": 6225957,
+      "silver": 6225957,
+      "quarantined": 0,
+      "clickhouse": 6225957,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-06",
+      "games": 6136419,
+      "silver": 6136419,
+      "quarantined": 0,
+      "clickhouse": 6136419,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-07",
+      "games": 6275933,
+      "silver": 6275933,
+      "quarantined": 0,
+      "clickhouse": 6275933,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-08",
+      "games": 6483257,
+      "silver": 6483257,
+      "quarantined": 0,
+      "clickhouse": 6483257,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-09",
+      "games": 6813113,
+      "silver": 6813113,
+      "quarantined": 0,
+      "clickhouse": 6813113,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-10",
+      "games": 7599868,
+      "silver": 7599868,
+      "quarantined": 0,
+      "clickhouse": 7599868,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-11",
+      "games": 8021509,
+      "silver": 8021509,
+      "quarantined": 0,
+      "clickhouse": 8021509,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2016-12",
+      "games": 9433412,
+      "silver": 9433412,
+      "quarantined": 0,
+      "clickhouse": 9433412,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2017-01",
+      "games": 10680708,
+      "silver": 10680708,
+      "quarantined": 0,
+      "clickhouse": 10680708,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2017-04",
+      "games": 11348506,
+      "silver": 11348506,
+      "quarantined": 0,
+      "clickhouse": 11348506,
+      "clickhouse_reconciled": true
+    },
+    {
+      "month": "2026-10",
+      "games": 95395628,
+      "silver": 95395618,
+      "quarantined": 10,
+      "clickhouse": 95395618,
+      "clickhouse_reconciled": true
+    }
+  ],
+  "throughput": [
+    {
+      "job": "annotations",
+      "month": "2013-01",
+      "rows": 1554,
+      "seconds": 41.9,
+      "rows_per_s": 37
+    },
+    {
+      "job": "annotations",
+      "month": "2013-02",
+      "rows": 463,
+      "seconds": 19.7,
+      "rows_per_s": 23
+    },
+    {
+      "job": "annotations",
+      "month": "2013-03",
+      "rows": 647,
+      "seconds": 16.7,
+      "rows_per_s": 39
+    },
+    {
+      "job": "annotations",
+      "month": "2013-04",
+      "rows": 659,
+      "seconds": 16.3,
+      "rows_per_s": 40
+    },
+    {
+      "job": "annotations",
+      "month": "2013-05",
+      "rows": 943,
+      "seconds": 18.3,
+      "rows_per_s": 51
+    },
+    {
+      "job": "annotations",
+      "month": "2013-06",
+      "rows": 965,
+      "seconds": 17.3,
+      "rows_per_s": 56
+    },
+    {
+      "job": "annotations",
+      "month": "2013-07",
+      "rows": 1351,
+      "seconds": 20.7,
+      "rows_per_s": 65
+    },
+    {
+      "job": "annotations",
+      "month": "2013-08",
+      "rows": 1652,
+      "seconds": 17.3,
+      "rows_per_s": 95
+    },
+    {
+      "job": "annotations",
+      "month": "2013-09",
+      "rows": 1717,
+      "seconds": 17.8,
+      "rows_per_s": 96
+    },
+    {
+      "job": "annotations",
+      "month": "2013-10",
+      "rows": 9498,
+      "seconds": 18.8,
+      "rows_per_s": 505
+    },
+    {
+      "job": "annotations",
+      "month": "2013-11",
+      "rows": 19926,
+      "seconds": 18.3,
+      "rows_per_s": 1090
+    },
+    {
+      "job": "annotations",
+      "month": "2013-12",
+      "rows": 25432,
+      "seconds": 18.3,
+      "rows_per_s": 1390
+    },
+    {
+      "job": "annotations",
+      "month": "2014-01",
+      "rows": 30336,
+      "seconds": 18.8,
+      "rows_per_s": 1616
+    },
+    {
+      "job": "annotations",
+      "month": "2014-02",
+      "rows": 37375,
+      "seconds": 18.3,
+      "rows_per_s": 2042
+    },
+    {
+      "job": "annotations",
+      "month": "2014-03",
+      "rows": 42237,
+      "seconds": 18.3,
+      "rows_per_s": 2307
+    },
+    {
+      "job": "annotations",
+      "month": "2014-04",
+      "rows": 59198,
+      "seconds": 18.3,
+      "rows_per_s": 3232
+    },
+    {
+      "job": "annotations",
+      "month": "2014-05",
+      "rows": 139536,
+      "seconds": 20.3,
+      "rows_per_s": 6864
+    },
+    {
+      "job": "annotations",
+      "month": "2014-06",
+      "rows": 154026,
+      "seconds": 20.3,
+      "rows_per_s": 7591
+    },
+    {
+      "job": "annotations",
+      "month": "2014-07",
+      "rows": 175033,
+      "seconds": 19.8,
+      "rows_per_s": 8836
+    },
+    {
+      "job": "annotations",
+      "month": "2014-08",
+      "rows": 169531,
+      "seconds": 20.8,
+      "rows_per_s": 8143
+    },
+    {
+      "job": "annotations",
+      "month": "2014-09",
+      "rows": 119574,
+      "seconds": 20.3,
+      "rows_per_s": 5895
+    },
+    {
+      "job": "annotations",
+      "month": "2014-10",
+      "rows": 157339,
+      "seconds": 19.8,
+      "rows_per_s": 7937
+    },
+    {
+      "job": "annotations",
+      "month": "2014-11",
+      "rows": 189898,
+      "seconds": 22.8,
+      "rows_per_s": 8324
+    },
+    {
+      "job": "annotations",
+      "month": "2014-12",
+      "rows": 245794,
+      "seconds": 23.3,
+      "rows_per_s": 10549
+    },
+    {
+      "job": "annotations",
+      "month": "2015-01",
+      "rows": 261408,
+      "seconds": 23.8,
+      "rows_per_s": 10991
+    },
+    {
+      "job": "annotations",
+      "month": "2015-02",
+      "rows": 254940,
+      "seconds": 27.3,
+      "rows_per_s": 9324
+    },
+    {
+      "job": "annotations",
+      "month": "2015-03",
+      "rows": 243578,
+      "seconds": 21.3,
+      "rows_per_s": 11454
+    },
+    {
+      "job": "annotations",
+      "month": "2015-04",
+      "rows": 216410,
+      "seconds": 23.8,
+      "rows_per_s": 9092
+    },
+    {
+      "job": "annotations",
+      "month": "2015-05",
+      "rows": 313218,
+      "seconds": 23.3,
+      "rows_per_s": 13433
+    },
+    {
+      "job": "annotations",
+      "month": "2015-06",
+      "rows": 372269,
+      "seconds": 26.3,
+      "rows_per_s": 14164
+    },
+    {
+      "job": "annotations",
+      "month": "2015-07",
+      "rows": 516489,
+      "seconds": 26.8,
+      "rows_per_s": 19308
+    },
+    {
+      "job": "annotations",
+      "month": "2015-08",
+      "rows": 531631,
+      "seconds": 28.3,
+      "rows_per_s": 18805
+    },
+    {
+      "job": "annotations",
+      "month": "2015-09",
+      "rows": 562502,
+      "seconds": 26.3,
+      "rows_per_s": 21394
+    },
+    {
+      "job": "annotations",
+      "month": "2015-10",
+      "rows": 638764,
+      "seconds": 27.2,
+      "rows_per_s": 23451
+    },
+    {
+      "job": "annotations",
+      "month": "2015-11",
+      "rows": 586999,
+      "seconds": 27.2,
+      "rows_per_s": 21556
+    },
+    {
+      "job": "annotations",
+      "month": "2015-12",
+      "rows": 613950,
+      "seconds": 27.8,
+      "rows_per_s": 22094
+    },
+    {
+      "job": "annotations",
+      "month": "2016-01",
+      "rows": 702897,
+      "seconds": 36.2,
+      "rows_per_s": 19417
+    },
+    {
+      "job": "annotations",
+      "month": "2016-02",
+      "rows": 708978,
+      "seconds": 28.8,
+      "rows_per_s": 24633
+    },
+    {
+      "job": "annotations",
+      "month": "2016-03",
+      "rows": 795852,
+      "seconds": 30.7,
+      "rows_per_s": 25887
+    },
+    {
+      "job": "annotations",
+      "month": "2016-04",
+      "rows": 783488,
+      "seconds": 29.3,
+      "rows_per_s": 26770
+    },
+    {
+      "job": "annotations",
+      "month": "2016-05",
+      "rows": 784681,
+      "seconds": 33.8,
+      "rows_per_s": 23240
+    },
+    {
+      "job": "annotations",
+      "month": "2016-06",
+      "rows": 765433,
+      "seconds": 29.8,
+      "rows_per_s": 25666
+    },
+    {
+      "job": "annotations",
+      "month": "2016-07",
+      "rows": 800496,
+      "seconds": 31.2,
+      "rows_per_s": 25639
+    },
+    {
+      "job": "annotations",
+      "month": "2016-08",
+      "rows": 791763,
+      "seconds": 34.3,
+      "rows_per_s": 23074
+    },
+    {
+      "job": "annotations",
+      "month": "2016-09",
+      "rows": 813381,
+      "seconds": 33.2,
+      "rows_per_s": 24471
+    },
+    {
+      "job": "annotations",
+      "month": "2016-10",
+      "rows": 899261,
+      "seconds": 34.7,
+      "rows_per_s": 25913
+    },
+    {
+      "job": "annotations",
+      "month": "2016-11",
+      "rows": 970354,
+      "seconds": 36.2,
+      "rows_per_s": 26780
+    },
+    {
+      "job": "annotations",
+      "month": "2016-12",
+      "rows": 1178525,
+      "seconds": 37.7,
+      "rows_per_s": 31242
+    },
+    {
+      "job": "annotations",
+      "month": "2017-01",
+      "rows": 1235035,
+      "seconds": 32.9,
+      "rows_per_s": 37592
+    },
+    {
+      "job": "annotations",
+      "month": "2017-04",
+      "rows": 24530864,
+      "seconds": 509.6,
+      "rows_per_s": 48142
+    },
+    {
+      "job": "annotations",
+      "month": "2026-10",
+      "rows": 104307869,
+      "seconds": 3106.4,
+      "rows_per_s": 33579
+    },
+    {
+      "job": "bronze",
+      "month": "2013-01",
+      "rows": 970656,
+      "seconds": 210.1,
+      "rows_per_s": 4620
+    },
+    {
+      "job": "bronze",
+      "month": "2013-02",
+      "rows": 123961,
+      "seconds": 23.7,
+      "rows_per_s": 5235
+    },
+    {
+      "job": "bronze",
+      "month": "2013-03",
+      "rows": 158635,
+      "seconds": 25.6,
+      "rows_per_s": 6187
+    },
+    {
+      "job": "bronze",
+      "month": "2013-04",
+      "rows": 157871,
+      "seconds": 25.2,
+      "rows_per_s": 6266
+    },
+    {
+      "job": "bronze",
+      "month": "2013-05",
+      "rows": 179550,
+      "seconds": 26.2,
+      "rows_per_s": 6851
+    },
+    {
+      "job": "bronze",
+      "month": "2013-06",
+      "rows": 224679,
+      "seconds": 29.2,
+      "rows_per_s": 7693
+    },
+    {
+      "job": "bronze",
+      "month": "2013-07",
+      "rows": 293459,
+      "seconds": 33.7,
+      "rows_per_s": 8698
+    },
+    {
+      "job": "bronze",
+      "month": "2013-08",
+      "rows": 325525,
+      "seconds": 36.3,
+      "rows_per_s": 8977
+    },
+    {
+      "job": "bronze",
+      "month": "2013-09",
+      "rows": 325098,
+      "seconds": 36.7,
+      "rows_per_s": 8856
+    },
+    {
+      "job": "bronze",
+      "month": "2013-10",
+      "rows": 411039,
+      "seconds": 40.3,
+      "rows_per_s": 10204
+    },
+    {
+      "job": "bronze",
+      "month": "2013-11",
+      "rows": 487012,
+      "seconds": 39.2,
+      "rows_per_s": 12415
+    },
+    {
+      "job": "bronze",
+      "month": "2013-12",
+      "rows": 578262,
+      "seconds": 38.7,
+      "rows_per_s": 14924
+    },
+    {
+      "job": "bronze",
+      "month": "2014-01",
+      "rows": 697600,
+      "seconds": 38.7,
+      "rows_per_s": 18007
+    },
+    {
+      "job": "bronze",
+      "month": "2014-02",
+      "rows": 692394,
+      "seconds": 38.8,
+      "rows_per_s": 17866
+    },
+    {
+      "job": "bronze",
+      "month": "2014-03",
+      "rows": 795173,
+      "seconds": 38.7,
+      "rows_per_s": 20523
+    },
+    {
+      "job": "bronze",
+      "month": "2014-04",
+      "rows": 810463,
+      "seconds": 38.7,
+      "rows_per_s": 20960
+    },
+    {
+      "job": "bronze",
+      "month": "2014-05",
+      "rows": 905374,
+      "seconds": 38.7,
+      "rows_per_s": 23369
+    },
+    {
+      "job": "bronze",
+      "month": "2014-06",
+      "rows": 961868,
+      "seconds": 38.2,
+      "rows_per_s": 25150
+    },
+    {
+      "job": "bronze",
+      "month": "2014-07",
+      "rows": 1048440,
+      "seconds": 37.7,
+      "rows_per_s": 27811
+    },
+    {
+      "job": "bronze",
+      "month": "2014-08",
+      "rows": 1013294,
+      "seconds": 40.3,
+      "rows_per_s": 25174
+    },
+    {
+      "job": "bronze",
+      "month": "2014-09",
+      "rows": 1000056,
+      "seconds": 39.7,
+      "rows_per_s": 25163
+    },
+    {
+      "job": "bronze",
+      "month": "2014-10",
+      "rows": 1111302,
+      "seconds": 39.7,
+      "rows_per_s": 27961
+    },
+    {
+      "job": "bronze",
+      "month": "2014-11",
+      "rows": 1209291,
+      "seconds": 46.7,
+      "rows_per_s": 25875
+    },
+    {
+      "job": "bronze",
+      "month": "2014-12",
+      "rows": 1350176,
+      "seconds": 59.9,
+      "rows_per_s": 22559
+    },
+    {
+      "job": "bronze",
+      "month": "2015-01",
+      "rows": 1497237,
+      "seconds": 63.8,
+      "rows_per_s": 23476
+    },
+    {
+      "job": "bronze",
+      "month": "2015-02",
+      "rows": 1495553,
+      "seconds": 62.8,
+      "rows_per_s": 23826
+    },
+    {
+      "job": "bronze",
+      "month": "2015-03",
+      "rows": 1742733,
+      "seconds": 67.3,
+      "rows_per_s": 25882
+    },
+    {
+      "job": "bronze",
+      "month": "2015-04",
+      "rows": 1785418,
+      "seconds": 62.8,
+      "rows_per_s": 28425
+    },
+    {
+      "job": "bronze",
+      "month": "2015-05",
+      "rows": 2137557,
+      "seconds": 74.3,
+      "rows_per_s": 28769
+    },
+    {
+      "job": "bronze",
+      "month": "2015-06",
+      "rows": 2324106,
+      "seconds": 73.3,
+      "rows_per_s": 31702
+    },
+    {
+      "job": "bronze",
+      "month": "2015-07",
+      "rows": 2455141,
+      "seconds": 181.7,
+      "rows_per_s": 13509
+    },
+    {
+      "job": "bronze",
+      "month": "2015-08",
+      "rows": 2621861,
+      "seconds": 104.4,
+      "rows_per_s": 25105
+    },
+    {
+      "job": "bronze",
+      "month": "2015-09",
+      "rows": 2844677,
+      "seconds": 101.0,
+      "rows_per_s": 28158
+    },
+    {
+      "job": "bronze",
+      "month": "2015-10",
+      "rows": 3400418,
+      "seconds": 98.8,
+      "rows_per_s": 34400
+    },
+    {
+      "job": "bronze",
+      "month": "2015-11",
+      "rows": 3595776,
+      "seconds": 106.4,
+      "rows_per_s": 33786
+    },
+    {
+      "job": "bronze",
+      "month": "2015-12",
+      "rows": 4161162,
+      "seconds": 130.4,
+      "rows_per_s": 31914
+    },
+    {
+      "job": "bronze",
+      "month": "2016-01",
+      "rows": 4770357,
+      "seconds": 127.5,
+      "rows_per_s": 37403
+    },
+    {
+      "job": "bronze",
+      "month": "2016-02",
+      "rows": 5015361,
+      "seconds": 144.5,
+      "rows_per_s": 34706
+    },
+    {
+      "job": "bronze",
+      "month": "2016-03",
+      "rows": 5801234,
+      "seconds": 156.1,
+      "rows_per_s": 37165
+    },
+    {
+      "job": "bronze",
+      "month": "2016-04",
+      "rows": 5922667,
+      "seconds": 141.1,
+      "rows_per_s": 41980
+    },
+    {
+      "job": "bronze",
+      "month": "2016-05",
+      "rows": 6225957,
+      "seconds": 168.1,
+      "rows_per_s": 37045
+    },
+    {
+      "job": "bronze",
+      "month": "2016-06",
+      "rows": 6136419,
+      "seconds": 159.3,
+      "rows_per_s": 38523
+    },
+    {
+      "job": "bronze",
+      "month": "2016-07",
+      "rows": 6275933,
+      "seconds": 167.2,
+      "rows_per_s": 37525
+    },
+    {
+      "job": "bronze",
+      "month": "2016-08",
+      "rows": 6483257,
+      "seconds": 174.8,
+      "rows_per_s": 37093
+    },
+    {
+      "job": "bronze",
+      "month": "2016-09",
+      "rows": 6813113,
+      "seconds": 267.5,
+      "rows_per_s": 25467
+    },
+    {
+      "job": "bronze",
+      "month": "2016-10",
+      "rows": 7599868,
+      "seconds": 276.0,
+      "rows_per_s": 27535
+    },
+    {
+      "job": "bronze",
+      "month": "2016-11",
+      "rows": 8021509,
+      "seconds": 204.1,
+      "rows_per_s": 39304
+    },
+    {
+      "job": "bronze",
+      "month": "2016-12",
+      "rows": 9433412,
+      "seconds": 254.7,
+      "rows_per_s": 37035
+    },
+    {
+      "job": "bronze",
+      "month": "2017-01",
+      "rows": 10680708,
+      "seconds": 281.6,
+      "rows_per_s": 37928
+    },
+    {
+      "job": "bronze",
+      "month": "2017-04",
+      "rows": 11348506,
+      "seconds": 448.9,
+      "rows_per_s": 25282
+    },
+    {
+      "job": "bronze",
+      "month": "2026-10",
+      "rows": 108314520,
+      "seconds": 6816.9,
+      "rows_per_s": 15889
+    },
+    {
+      "job": "silver",
+      "month": "2013-01",
+      "rows": 606660,
+      "seconds": 136.4,
+      "rows_per_s": 4448
+    },
+    {
+      "job": "silver",
+      "month": "2013-02",
+      "rows": 123961,
+      "seconds": 29.2,
+      "rows_per_s": 4244
+    },
+    {
+      "job": "silver",
+      "month": "2013-03",
+      "rows": 158635,
+      "seconds": 30.9,
+      "rows_per_s": 5140
+    },
+    {
+      "job": "silver",
+      "month": "2013-04",
+      "rows": 157871,
+      "seconds": 30.3,
+      "rows_per_s": 5202
+    },
+    {
+      "job": "silver",
+      "month": "2013-05",
+      "rows": 179550,
+      "seconds": 33.4,
+      "rows_per_s": 5383
+    },
+    {
+      "job": "silver",
+      "month": "2013-06",
+      "rows": 224679,
+      "seconds": 34.4,
+      "rows_per_s": 6538
+    },
+    {
+      "job": "silver",
+      "month": "2013-07",
+      "rows": 293459,
+      "seconds": 41.0,
+      "rows_per_s": 7154
+    },
+    {
+      "job": "silver",
+      "month": "2013-08",
+      "rows": 325525,
+      "seconds": 41.4,
+      "rows_per_s": 7866
+    },
+    {
+      "job": "silver",
+      "month": "2013-09",
+      "rows": 325098,
+      "seconds": 40.4,
+      "rows_per_s": 8053
+    },
+    {
+      "job": "silver",
+      "month": "2013-10",
+      "rows": 411039,
+      "seconds": 44.9,
+      "rows_per_s": 9154
+    },
+    {
+      "job": "silver",
+      "month": "2013-11",
+      "rows": 487012,
+      "seconds": 42.9,
+      "rows_per_s": 11353
+    },
+    {
+      "job": "silver",
+      "month": "2013-12",
+      "rows": 578262,
+      "seconds": 45.3,
+      "rows_per_s": 12760
+    },
+    {
+      "job": "silver",
+      "month": "2014-01",
+      "rows": 697600,
+      "seconds": 45.4,
+      "rows_per_s": 15350
+    },
+    {
+      "job": "silver",
+      "month": "2014-02",
+      "rows": 692394,
+      "seconds": 45.4,
+      "rows_per_s": 15264
+    },
+    {
+      "job": "silver",
+      "month": "2014-03",
+      "rows": 795173,
+      "seconds": 44.4,
+      "rows_per_s": 17909
+    },
+    {
+      "job": "silver",
+      "month": "2014-04",
+      "rows": 810463,
+      "seconds": 43.4,
+      "rows_per_s": 18679
+    },
+    {
+      "job": "silver",
+      "month": "2014-05",
+      "rows": 905374,
+      "seconds": 41.9,
+      "rows_per_s": 21617
+    },
+    {
+      "job": "silver",
+      "month": "2014-06",
+      "rows": 961868,
+      "seconds": 41.4,
+      "rows_per_s": 23231
+    },
+    {
+      "job": "silver",
+      "month": "2014-07",
+      "rows": 1048440,
+      "seconds": 41.8,
+      "rows_per_s": 25077
+    },
+    {
+      "job": "silver",
+      "month": "2014-08",
+      "rows": 1013294,
+      "seconds": 44.4,
+      "rows_per_s": 22820
+    },
+    {
+      "job": "silver",
+      "month": "2014-09",
+      "rows": 1000056,
+      "seconds": 43.9,
+      "rows_per_s": 22769
+    },
+    {
+      "job": "silver",
+      "month": "2014-10",
+      "rows": 1111302,
+      "seconds": 42.8,
+      "rows_per_s": 25941
+    },
+    {
+      "job": "silver",
+      "month": "2014-11",
+      "rows": 1209291,
+      "seconds": 47.9,
+      "rows_per_s": 25270
+    },
+    {
+      "job": "silver",
+      "month": "2014-12",
+      "rows": 1350176,
+      "seconds": 60.6,
+      "rows_per_s": 22272
+    },
+    {
+      "job": "silver",
+      "month": "2015-01",
+      "rows": 1497237,
+      "seconds": 64.3,
+      "rows_per_s": 23276
+    },
+    {
+      "job": "silver",
+      "month": "2015-02",
+      "rows": 1495553,
+      "seconds": 68.4,
+      "rows_per_s": 21855
+    },
+    {
+      "job": "silver",
+      "month": "2015-03",
+      "rows": 1742733,
+      "seconds": 66.4,
+      "rows_per_s": 26242
+    },
+    {
+      "job": "silver",
+      "month": "2015-04",
+      "rows": 1785418,
+      "seconds": 64.9,
+      "rows_per_s": 27507
+    },
+    {
+      "job": "silver",
+      "month": "2015-05",
+      "rows": 2137557,
+      "seconds": 71.4,
+      "rows_per_s": 29926
+    },
+    {
+      "job": "silver",
+      "month": "2015-06",
+      "rows": 2324106,
+      "seconds": 69.4,
+      "rows_per_s": 33499
+    },
+    {
+      "job": "silver",
+      "month": "2015-07",
+      "rows": 2455141,
+      "seconds": 83.5,
+      "rows_per_s": 29408
+    },
+    {
+      "job": "silver",
+      "month": "2015-08",
+      "rows": 2621861,
+      "seconds": 82.4,
+      "rows_per_s": 31803
+    },
+    {
+      "job": "silver",
+      "month": "2015-09",
+      "rows": 2844677,
+      "seconds": 81.5,
+      "rows_per_s": 34895
+    },
+    {
+      "job": "silver",
+      "month": "2015-10",
+      "rows": 3400418,
+      "seconds": 96.5,
+      "rows_per_s": 35255
+    },
+    {
+      "job": "silver",
+      "month": "2015-11",
+      "rows": 3595776,
+      "seconds": 99.5,
+      "rows_per_s": 36154
+    },
+    {
+      "job": "silver",
+      "month": "2015-12",
+      "rows": 4161162,
+      "seconds": 115.1,
+      "rows_per_s": 36165
+    },
+    {
+      "job": "silver",
+      "month": "2016-01",
+      "rows": 9540714,
+      "seconds": 253.5,
+      "rows_per_s": 37629
+    },
+    {
+      "job": "silver",
+      "month": "2016-02",
+      "rows": 5015361,
+      "seconds": 138.1,
+      "rows_per_s": 36325
+    },
+    {
+      "job": "silver",
+      "month": "2016-03",
+      "rows": 5801234,
+      "seconds": 156.6,
+      "rows_per_s": 37046
+    },
+    {
+      "job": "silver",
+      "month": "2016-04",
+      "rows": 5922667,
+      "seconds": 132.6,
+      "rows_per_s": 44668
+    },
+    {
+      "job": "silver",
+      "month": "2016-05",
+      "rows": 6225957,
+      "seconds": 155.7,
+      "rows_per_s": 39986
+    },
+    {
+      "job": "silver",
+      "month": "2016-06",
+      "rows": 6136419,
+      "seconds": 160.2,
+      "rows_per_s": 38312
+    },
+    {
+      "job": "silver",
+      "month": "2016-07",
+      "rows": 6275933,
+      "seconds": 153.2,
+      "rows_per_s": 40977
+    },
+    {
+      "job": "silver",
+      "month": "2016-08",
+      "rows": 6483257,
+      "seconds": 168.7,
+      "rows_per_s": 38431
+    },
+    {
+      "job": "silver",
+      "month": "2016-09",
+      "rows": 6813113,
+      "seconds": 172.3,
+      "rows_per_s": 39544
+    },
+    {
+      "job": "silver",
+      "month": "2016-10",
+      "rows": 7599868,
+      "seconds": 182.6,
+      "rows_per_s": 41611
+    },
+    {
+      "job": "silver",
+      "month": "2016-11",
+      "rows": 8021509,
+      "seconds": 198.9,
+      "rows_per_s": 40323
+    },
+    {
+      "job": "silver",
+      "month": "2016-12",
+      "rows": 9433412,
+      "seconds": 207.8,
+      "rows_per_s": 45389
+    },
+    {
+      "job": "silver",
+      "month": "2017-01",
+      "rows": 10680708,
+      "seconds": 257.3,
+      "rows_per_s": 41512
+    },
+    {
+      "job": "silver",
+      "month": "2017-04",
+      "rows": 45394024,
+      "seconds": 1260.2,
+      "rows_per_s": 36021
+    },
+    {
+      "job": "silver",
+      "month": "2026-10",
+      "rows": 95395628,
+      "seconds": 3457.7,
+      "rows_per_s": 27590
+    }
+  ]
+}
