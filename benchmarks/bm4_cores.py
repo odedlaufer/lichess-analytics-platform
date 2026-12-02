@@ -108,7 +108,7 @@ def main() -> None:
     cfg = {"workers": len(WORKERS), "executor_memory": "2g", "sample_chunks": args.slice_chunks,
            "git_sha": git_sha()}  # fmt: skip
     results: list[dict[str, Any]] = []
-    default_cores = int(os.environ.get("SPARK_WORKER_CORES", "2"))
+    default_cores = int(os.environ.get("SPARK_WORKER_CORES", "3"))
     try:
         for cores in args.cores:
             print(f"BM-4 cores={cores}: restarting workers, processing the sample", flush=True)
