@@ -14,8 +14,11 @@ Writes, sorted so reruns give clean diffs:
   measure/<month>.json   `make measure` summaries (peak memory, disk, OOM kills)
   summary.json           headline numbers derived from the files above
 
-Never shrinks: a table that would be written with fewer rows than the committed file (an
-empty or rebuilt stack) is kept as it is, unless --force.
+Merges with the committed files, so a rebuilt stack (the demo, a benchmark) never erases
+history. Logs (runs, benchmarks, DQ) are the union of both. Per-month tables (reconciliation,
+warehouse) take a month from the stack only when the stack ran it completely (source, bronze
+and silver reconciled) and not as a sample (`make month-sliced MAX_SLICES=`); otherwise the
+committed rows of that month stay. --force writes the stack's tables as they are.
 """
 
 import argparse
@@ -44,24 +47,86 @@ EXPORTS = {
     ),
 }
 SUMMARY_JOBS = ("bronze", "silver", "annotations")
+# Sort order of each table, the same as its export query.
+ORDER = {
+    "reconciliation.csv": ("month", "stage"),
+    "pipeline_runs.csv": ("started_at", "job", "run_id"),
+    "benchmark_results.csv": ("measured_at", "experiment", "variant", "stage"),
+    "dq_results.csv": ("checked_at", "check_id", "month"),
+    "warehouse_months.csv": ("month",),
+}
+PER_MONTH = ("reconciliation.csv", "warehouse_months.csv")
+COMPLETE = ("source", "bronze", "silver")
+# Months whose latest sliced run is a sample: their counts are not the month's results.
+SAMPLES_SQL = (
+    "SELECT month FROM ops.pipeline_runs WHERE job = 'slice' AND status = 'success' "
+    "GROUP BY month HAVING argMax(JSONExtractBool(details, 'sample'), started_at) "
+    "ORDER BY month FORMAT CSVWithNames"
+)
 
 Query = Callable[[str], str]
 
 
+def records(text: str) -> list[str]:
+    """Raw CSV records, exactly as written (a quoted field may hold newlines)."""
+    out: list[str] = []
+    start, quoted = 0, False
+    for i, ch in enumerate(text):
+        if ch == '"':
+            quoted = not quoted
+        elif ch == "\n" and not quoted:
+            out.append(text[start:i])
+            start = i + 1
+    if text[start:].strip():
+        out.append(text[start:])
+    return [r for r in out if r.strip()]
+
+
+def parse(record: str) -> list[str]:
+    return next(csv.reader(io.StringIO(record)))
+
+
+class Table:
+    def __init__(self, text: str) -> None:
+        recs = records(text)
+        self.header = recs[0] if recs else ""
+        self.cols = parse(self.header) if recs else []
+        self.rows = [(r, dict(zip(self.cols, parse(r), strict=True))) for r in recs[1:]]
+
+    def text(self, rows: list[tuple[str, dict[str, str]]]) -> str:
+        return "".join(r + "\n" for r in [self.header, *(raw for raw, _ in rows)])
+
+
+def complete_months(recon: Table) -> set[str]:
+    done: dict[str, set[str]] = {}
+    for _, r in recon.rows:
+        if r["reconciled"] in ("true", "1"):
+            done.setdefault(r["month"], set()).add(r["stage"])
+    return {m for m, stages in done.items() if set(COMPLETE) <= stages}
+
+
+def merge(name: str, committed: Table, stack: Table, replace: set[str]) -> tuple[str, int, int]:
+    """Merged text of one table, its row count and how many rows came from the stack."""
+    if committed.cols and stack.cols and committed.cols != stack.cols:
+        raise SystemExit(f"EXPORT {name}: columns changed ({committed.cols} -> {stack.cols}); "
+                         "rerun with FORCE=1 to rewrite it from the stack")  # fmt: skip
+    base = stack if stack.cols else committed
+    if not base.cols:
+        return "", 0, 0
+    if name in PER_MONTH:
+        new = [r for r in stack.rows if r[1]["month"] in replace]
+        rows = [r for r in committed.rows if r[1]["month"] not in replace] + new
+    else:
+        seen = {raw for raw, _ in committed.rows}
+        new = [r for r in stack.rows if r[0] not in seen]
+        rows = committed.rows + new
+    rows.sort(key=lambda r: tuple(r[1].get(c, "") for c in ORDER[name]))
+    return base.text(rows), len(rows), len(new)
+
+
 def rows_in(text: str) -> int:
     """Data rows in a CSVWithNames text (header excluded)."""
-    return max(0, len(list(csv.reader(io.StringIO(text)))) - 1)
-
-
-def write_if_not_smaller(path: Path, text: str, force: bool) -> str:
-    """Write unless it would replace a file holding more rows; returns what happened."""
-    new = rows_in(text)
-    if path.exists() and not force:
-        old = rows_in(path.read_text())
-        if new < old:
-            return f"kept ({old} rows; the stack has only {new})"
-    path.write_text(text)
-    return f"{new} rows"
+    return max(0, len(records(text)) - 1)
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
@@ -129,8 +194,29 @@ def summarize(
 def export(query: Query, out: Path, logs: Path, force: bool = False) -> dict[str, str]:
     out.mkdir(parents=True, exist_ok=True)
     report = {}
-    for name, sql in EXPORTS.items():
-        report[name] = write_if_not_smaller(out / name, query(sql + " FORMAT CSVWithNames"), force)
+    stack = {name: query(sql + " FORMAT CSVWithNames") for name, sql in EXPORTS.items()}
+    samples = {r["month"] for _, r in Table(query(SAMPLES_SQL)).rows}
+    committed = {
+        name: Table((out / name).read_text() if (out / name).exists() else "") for name in EXPORTS
+    }
+    old_months = {r["month"] for t in PER_MONTH for _, r in committed[t].rows}
+    new_recon = Table(stack["reconciliation.csv"])
+    stack_months = {r["month"] for _, r in new_recon.rows}
+    stack_months |= {r["month"] for _, r in Table(stack["warehouse_months.csv"]).rows}
+    # A month comes from the stack if the stack ran it completely, or it is new (not a sample).
+    replace = (complete_months(new_recon) | (stack_months - old_months)) - samples
+    for name, text in stack.items():
+        if force:
+            (out / name).write_text(text)
+            report[name] = f"{rows_in(text)} rows (forced from the stack)"
+            continue
+        merged, n, added = merge(name, committed[name], Table(text), replace)
+        (out / name).write_text(merged)
+        report[name] = f"{n} rows ({added} from the stack)"
+    if samples and not force:
+        report["samples"] = f"not taken as results: {sorted(samples)}"
+    if not force:
+        report["months"] = f"taken from the stack: {sorted(replace & stack_months)}"
     measure_dir = out / "measure"
     for f in sorted(logs.glob("measure-*.json")):
         measure_dir.mkdir(exist_ok=True)
@@ -150,7 +236,7 @@ def export(query: Query, out: Path, logs: Path, force: bool = False) -> dict[str
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--force", action="store_true", help="write even if a table shrinks")
+    parser.add_argument("--force", action="store_true", help="write the stack as it is")
     args = parser.parse_args()
     from warehouse.load import admin
 
@@ -161,7 +247,7 @@ def main() -> None:
         sys.exit(f"EXPORT failed: ClickHouse not reachable ({err}); run make up PROFILES=olap")
     logs = Path(os.environ.get("DATA_DIR", "data")) / "logs"
     for name, what in export(ch.query, OUT, logs, args.force).items():
-        print(f"EXPORT {OUT / name}: {what}")
+        print(f"EXPORT {name}: {what}")
 
 
 if __name__ == "__main__":

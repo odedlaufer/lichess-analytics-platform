@@ -417,23 +417,23 @@
     {
       "job": "annotations",
       "month": "2013-01",
-      "rows": 1554,
-      "seconds": 41.9,
-      "rows_per_s": 37
+      "rows": 2072,
+      "seconds": 46.5,
+      "rows_per_s": 45
     },
     {
       "job": "annotations",
       "month": "2013-02",
-      "rows": 463,
-      "seconds": 19.7,
-      "rows_per_s": 23
+      "rows": 926,
+      "seconds": 25.0,
+      "rows_per_s": 37
     },
     {
       "job": "annotations",
       "month": "2013-03",
-      "rows": 647,
-      "seconds": 16.7,
-      "rows_per_s": 39
+      "rows": 1294,
+      "seconds": 22.2,
+      "rows_per_s": 58
     },
     {
       "job": "annotations",
@@ -767,30 +767,30 @@
     {
       "job": "annotations",
       "month": "2026-10",
-      "rows": 104307869,
-      "seconds": 3106.4,
-      "rows_per_s": 33579
+      "rows": 108739536,
+      "seconds": 3247.0,
+      "rows_per_s": 33490
     },
     {
       "job": "bronze",
       "month": "2013-01",
-      "rows": 970656,
-      "seconds": 210.1,
-      "rows_per_s": 4620
+      "rows": 1091988,
+      "seconds": 231.8,
+      "rows_per_s": 4711
     },
     {
       "job": "bronze",
       "month": "2013-02",
-      "rows": 123961,
-      "seconds": 23.7,
-      "rows_per_s": 5235
+      "rows": 247922,
+      "seconds": 45.8,
+      "rows_per_s": 5408
     },
     {
       "job": "bronze",
       "month": "2013-03",
-      "rows": 158635,
-      "seconds": 25.6,
-      "rows_per_s": 6187
+      "rows": 317270,
+      "seconds": 50.5,
+      "rows_per_s": 6280
     },
     {
       "job": "bronze",
@@ -1124,30 +1124,30 @@
     {
       "job": "bronze",
       "month": "2026-10",
-      "rows": 108314520,
-      "seconds": 6816.9,
-      "rows_per_s": 15889
+      "rows": 112346813,
+      "seconds": 7033.9,
+      "rows_per_s": 15972
     },
     {
       "job": "silver",
       "month": "2013-01",
-      "rows": 606660,
-      "seconds": 136.4,
-      "rows_per_s": 4448
+      "rows": 727992,
+      "seconds": 153.6,
+      "rows_per_s": 4740
     },
     {
       "job": "silver",
       "month": "2013-02",
-      "rows": 123961,
-      "seconds": 29.2,
-      "rows_per_s": 4244
+      "rows": 247922,
+      "seconds": 45.9,
+      "rows_per_s": 5402
     },
     {
       "job": "silver",
       "month": "2013-03",
-      "rows": 158635,
-      "seconds": 30.9,
-      "rows_per_s": 5140
+      "rows": 317270,
+      "seconds": 50.0,
+      "rows_per_s": 6345
     },
     {
       "job": "silver",
@@ -1481,9 +1481,9 @@
     {
       "job": "silver",
       "month": "2026-10",
-      "rows": 95395628,
-      "seconds": 3457.7,
-      "rows_per_s": 27590
+      "rows": 99427921,
+      "seconds": 3646.5,
+      "rows_per_s": 27267
     }
   ]
 }

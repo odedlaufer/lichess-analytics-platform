@@ -29,7 +29,7 @@ x-spark-worker: &spark-worker
     AWS_REGION: us-east-1
     LAKE_BUCKET: ${LAKE_BUCKET:-lake}
     SPARK_DAEMON_MEMORY: 512m
-    SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-2}
+    SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-3}
     SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-2560m}
   depends_on:
     spark-master:

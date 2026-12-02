@@ -1,7 +1,8 @@
 # Benchmarks
 
-Results are stored in `ops.benchmark_results` (ClickHouse). Stage timings come from the
-pipeline's own `ops.pipeline_runs` rows. Run with `make bench MONTHS="..."`.
+Results are stored in `ops.benchmark_results` (ClickHouse) and exported to
+`docs/results/benchmark_results.csv`. Stage timings come from the pipeline's own
+`ops.pipeline_runs` rows. Run with `make bench MONTHS="..."` (BM-1) and `make bench-cores` (BM-4).
 
 ## BM-1 baseline (Phase 1)
 
@@ -23,6 +24,30 @@ two days for the same file).
 **Reading the numbers.** From the two months, bronze costs ≈ 20 s fixed per run (Spark
 startup, manifest, reconciliation reads) plus ≈ 44,000 games/s marginal. Small months are
 dominated by the fixed part; that is the first Phase 5 lever.
+
+## BM-4 cores per worker (Phase 5)
+
+`make bench-cores`: the first 10 chunks of 2026-10 (about 1.3M games, 2.8 GiB of raw PGN,
+one slice) processed from scratch at each setting. 2 workers, one executor per worker,
+executor memory 2 GiB at every setting. Seconds are the slice job's bronze, silver and
+annotations steps.
+
+| Cores per worker (Spark total) | Bronze s | Silver s | Annotations s | Slice s | Games/s | Raw MiB/s | Speedup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 (4) | 78 | 66 | 56 | 200 | 6,522 | 14.4 | 1.00× |
+| **3 (6)** | **52** | **49** | **30** | **130** | **9,995** | **22.1** | **1.53×** |
+| 4 (8) | 54 | 53 | 39 | 146 | 8,881 | 19.7 | 1.36× |
+
+**Decision: 3 cores per worker** (`SPARK_WORKER_CORES=3`, `spark.executor.cores 3`), the new
+default. From 2 to 3 cores the gain matches the extra cores (1.53× for 1.5×), with bronze, the CPU-bound
+parse, scaling fully. 4 cores is slower than 3 on every step. It is not yet explained. The likely
+causes are the 2 GiB executor shared by 4 tasks (less memory per task, more GC) and 8 Spark
+threads competing with SeaweedFS and the driver in the Docker VM. One run per setting, so
+differences of a few seconds are within noise; the 2 → 3 gain is not.
+
+Spill is about 8 GiB at every setting (memory + disk spilled bytes, summed over stages). It
+does not grow as the memory per task shrinks, so cores are not its cause; finding where it
+comes from is the next lever.
 
 ## Targets (PRD section 3, set at the end of Phase 1)
 

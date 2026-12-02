@@ -30,7 +30,7 @@ def git_sha() -> str:
 def config() -> dict[str, Any]:
     return {
         "workers": 2,
-        "worker_cores": int(os.environ.get("SPARK_WORKER_CORES", "2")),
+        "worker_cores": int(os.environ.get("SPARK_WORKER_CORES", "3")),
         "worker_memory": os.environ.get("SPARK_WORKER_MEMORY", "2560m"),
         "executor_memory": "2g",
         "chunk_target_mb": 256,
