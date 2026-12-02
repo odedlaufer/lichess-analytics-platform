@@ -37,6 +37,7 @@ annotations steps.
 | 2 (4) | 78 | 66 | 56 | 200 | 6,522 | 14.4 | 1.00× |
 | **3 (6)** | **52** | **49** | **30** | **130** | **9,995** | **22.1** | **1.53×** |
 | 4 (8) | 54 | 53 | 39 | 146 | 8,881 | 19.7 | 1.36× |
+| 3 (6), no write sort | 48 | 48 | 35 | 130 | 9,983 | 22.1 | 1.53× |
 
 **Decision: 3 cores per worker** (`SPARK_WORKER_CORES=3`, `spark.executor.cores 3`), the new
 default. From 2 to 3 cores the gain matches the extra cores (1.53× for 1.5×), with bronze, the CPU-bound
@@ -53,6 +54,9 @@ column before writing, though a slice holds a single month. With
 `spark.sql.maxConcurrentOutputFileWriters 2` the writer keeps a file open per partition
 instead of sorting. Locally, 300k synthetic games went from 424 MiB of spill to none, with the same rows
 and the same number of files. Each job now records only its own stages.
+On the laptop (last row of the table) spill went from ~2.7 GiB to 0 and the time stayed at 130 s:
+the sort was not what limited speed. What it saves is temporary disk, which a full month
+measures (`make measure` now samples disk growth; Phase 5 gate).
 
 ## Targets (PRD section 3, set at the end of Phase 1)
 

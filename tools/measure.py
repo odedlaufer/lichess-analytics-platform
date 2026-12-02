@@ -3,9 +3,11 @@
     make measure M=2017-01 [TARGET=month-sliced]
 
 While `make <TARGET> M=<month>` runs (its output stays on screen), a sampler records every
-5 s the memory of each running container and the Docker VM's MemAvailable. Afterwards it
-prints: peak memory per container, the lowest MemAvailable, out-of-memory kills that appeared
-in the VM's kernel log during the run, free disk, and the month's reconciliation report.
+5 s the memory of each running container, the Docker VM's MemAvailable, the disk used inside
+the Docker VM and the free space on this machine. Afterwards it prints: peak memory per
+container, the lowest MemAvailable, out-of-memory kills that appeared in the VM's kernel log
+during the run, the peak disk growth over the start (Docker VM and this machine) and its
+ratio to the month's compressed size (the Phase 5 gate: < 1.5), and the reconciliation report.
 The samples and the summary are kept in data/logs/measure-<month>.tsv / .json.
 """
 
@@ -33,6 +35,7 @@ UNITS = {
     **dict.fromkeys(("TiB", "TB"), float(2**20)),
 }
 OOM_RE = re.compile(r"killed process|out of memory", re.IGNORECASE)
+GATE_RATIO = 1.5  # PRD Phase 5 gate: peak disk < 1.5x the compressed month
 
 Run = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
@@ -55,12 +58,34 @@ def container_key(name: str) -> str:
     return re.sub(r"-run-[0-9a-f]+$", "-run", name)
 
 
+def host_free() -> int:
+    return shutil.disk_usage(os.environ.get("DATA_DIR", ".")).free
+
+
+def vm_used_bytes(df_out: str) -> int | None:
+    """Used bytes of the Docker VM's disk from `df -kP /` inside a container."""
+    lines = df_out.strip().splitlines()
+    if len(lines) < 2:
+        return None
+    fields = lines[-1].split()
+    return int(fields[2]) * 1024 if len(fields) >= 4 and fields[2].isdigit() else None
+
+
 class Sampler:
-    def __init__(self, path: Path, run: Run = sh, interval_s: float = INTERVAL_S) -> None:
-        self.path, self.run, self.interval_s = path, run, interval_s
+    def __init__(
+        self,
+        path: Path,
+        run: Run = sh,
+        interval_s: float = INTERVAL_S,
+        free: Callable[[], int] = host_free,
+    ) -> None:
+        self.path, self.run, self.interval_s, self.free = path, run, interval_s, free
         self.peaks: dict[str, float] = {}
         self.min_available: int | None = None
         self.samples = 0
+        # disk: first value seen and the extreme since (VM used: max; host free: min)
+        self.vm_used: tuple[int, int] | None = None
+        self.host_free: tuple[int, int] | None = None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
@@ -108,6 +133,13 @@ class Sampler:
             self.min_available = (
                 avail if self.min_available is None else min(self.min_available, avail)
             )
+        vm_now = vm_used_bytes(self.run(["docker", "exec", PROBE, "df", "-kP", "/"]).stdout)
+        if vm_now is not None:
+            vm_first, vm_peak = self.vm_used or (vm_now, vm_now)
+            self.vm_used = (vm_first, max(vm_peak, vm_now))
+        host_now = self.free()
+        host_first, host_low = self.host_free or (host_now, host_now)
+        self.host_free = (host_first, min(host_low, host_now))
         self.samples += 1
         with self.path.open("a") as f:
             f.writelines(lines)
@@ -147,7 +179,12 @@ def summary(
     sampler: Sampler,
     ooms: list[str] | None,
     free_gib: float,
+    compressed_bytes: int | None = None,
 ) -> dict[str, Any]:
+    vm = sampler.vm_used[1] - sampler.vm_used[0] if sampler.vm_used else None
+    host = sampler.host_free[0] - sampler.host_free[1] if sampler.host_free else None
+    growth = max((g for g in (vm, host) if g is not None), default=None)
+    ratio = round(growth / compressed_bytes, 2) if growth is not None and compressed_bytes else None
     return {
         "month": month,
         "target": target,
@@ -159,6 +196,10 @@ def summary(
         "min_mem_available_mib": sampler.min_available,
         "oom_kills": ooms,
         "disk_free_gib": round(free_gib, 1),
+        "vm_disk_growth_gib": None if vm is None else round(vm / 2**30, 1),
+        "host_disk_growth_gib": None if host is None else round(host / 2**30, 1),
+        "compressed_gib": None if not compressed_bytes else round(compressed_bytes / 2**30, 1),
+        "peak_disk_ratio": ratio,
     }
 
 
@@ -175,7 +216,32 @@ def report(s: dict[str, Any]) -> str:
         lines.append(f"  OOM kills during the run: {len(oom)}")
         lines += [f"    {line}" for line in oom[-10:]]
     lines.append(f"  disk free: {s['disk_free_gib']} GiB")
+    lines.append(
+        f"  peak disk growth: Docker VM {s['vm_disk_growth_gib']} GiB, "
+        f"this machine {s['host_disk_growth_gib']} GiB"
+    )
+    if s["peak_disk_ratio"] is not None:
+        verdict = "OK" if s["peak_disk_ratio"] < GATE_RATIO else "OVER"
+        lines.append(
+            f"  peak disk / compressed size: {s['peak_disk_ratio']} "
+            f"(of {s['compressed_gib']} GiB; gate < {GATE_RATIO}: {verdict})"
+        )
     return "\n".join(lines)
+
+
+def compressed_bytes(month: str) -> int | None:
+    """The month's compressed size: bytes the slicer wrote in its latest successful run."""
+    from warehouse.load import admin
+
+    sql = (
+        "SELECT bytes_out FROM ops.pipeline_runs WHERE job = 'slice' AND status = 'success' "
+        f"AND month = '{validate_month(month)}' ORDER BY started_at DESC LIMIT 1"
+    )
+    try:
+        out = admin().query(sql).strip()
+    except OSError:
+        return None
+    return int(out) if out.isdigit() else None
 
 
 def main() -> None:
@@ -198,7 +264,7 @@ def main() -> None:
     ooms = new_lines(oom_before, kernel_oom_lines())
     free = shutil.disk_usage(os.environ.get("DATA_DIR", ".")).free / 2**30
 
-    s = summary(month, args.target, code, seconds, sampler, ooms, free)
+    s = summary(month, args.target, code, seconds, sampler, ooms, free, compressed_bytes(month))
     (logs / f"measure-{month}.json").write_text(json.dumps(s, indent=2))
     print("\n" + report(s))
     print(f"  samples: {logs / f'measure-{month}.tsv'}\n")
