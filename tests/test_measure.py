@@ -12,6 +12,7 @@ from tools.measure import (
     new_lines,
     report,
     summary,
+    vm_used_bytes,
 )
 
 
@@ -44,13 +45,22 @@ def test_one_shot_containers_share_one_key() -> None:
     assert container_key("lichess-spark-worker-1-1") == "lichess-spark-worker-1-1"
 
 
+DF = (
+    "Filesystem 1024-blocks Used Available Capacity Mounted on\n"
+    "overlay 100000000 {} 50000000 50% /\n"
+)
+
+
 class FakeDocker:
-    def __init__(self, rounds: list[tuple[int, str]]) -> None:
+    def __init__(self, rounds: list[tuple[int, str]], used_kib: list[int] | None = None) -> None:
         self.rounds, self.i = rounds, 0
+        self.used_kib = used_kib
         self.calls: list[list[str]] = []
 
     def __call__(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         self.calls.append(cmd)
+        if cmd[:2] == ["docker", "exec"] and "df" in cmd:
+            return done(DF.format(self.used_kib[self.i - 1])) if self.used_kib else done("", 1)
         if cmd[:2] == ["docker", "exec"]:
             return done(f"MemTotal: 12235344 kB\nMemAvailable: {self.rounds[self.i][0]} kB\n")
         if cmd[:2] == ["docker", "stats"]:
@@ -121,3 +131,37 @@ def test_report_shows_everything(tmp_path: Path) -> None:
     assert "disk free: 40.0 GiB" in out
     unreadable = report(summary("2017-01", "month-sliced", 2, 60, s, None, 1.0))
     assert "kernel log not readable" in unreadable
+
+
+def test_vm_used_bytes_from_df() -> None:
+    assert vm_used_bytes(DF.format(2048)) == 2048 * 1024
+    assert vm_used_bytes("") is None
+    assert vm_used_bytes("Filesystem\noverlay x y z") is None
+
+
+def test_disk_growth_is_the_peak_over_the_start_and_gives_the_gate_ratio(tmp_path: Path) -> None:
+    gib = 2**30
+    rounds = [(5_000 * 1024, "")] * 3
+    used = [10 * 2**20, 40 * 2**20, 25 * 2**20]  # KiB: 10 GiB, 40 GiB, 25 GiB
+    frees = iter([100 * gib, 70 * gib, 90 * gib])
+    s = Sampler(tmp_path / "m.tsv", run=FakeDocker(rounds, used), free=lambda: next(frees))
+    s.path.write_text("header\n")
+    for _ in range(3):
+        s.sample()
+    out = summary("2026-11", "month-sliced", 0, 60, s, [], 50.0, compressed_bytes=25 * gib)
+    assert (out["vm_disk_growth_gib"], out["host_disk_growth_gib"]) == (30.0, 30.0)
+    assert out["peak_disk_ratio"] == 1.2
+    text = report(out)
+    assert "peak disk growth: Docker VM 30.0 GiB, this machine 30.0 GiB" in text
+    assert "peak disk / compressed size: 1.2 (of 25.0 GiB; gate < 1.5: OK)" in text
+
+
+def test_no_ratio_without_the_compressed_size(tmp_path: Path) -> None:
+    s = Sampler(tmp_path / "m.tsv", run=FakeDocker([(1024, "")]), free=lambda: 2**30)
+    s.path.write_text("header\n")
+    s.sample()
+    out = summary("2026-11", "month-sliced", 0, 60, s, [], 1.0)
+    assert out["vm_disk_growth_gib"] is None
+    assert out["host_disk_growth_gib"] == 0.0
+    assert out["peak_disk_ratio"] is None
+    assert "gate" not in report(out)
