@@ -10,7 +10,7 @@ PROFILES ?= lake
 ALL_PROFILES := lake spark stream olap orch bi
 COMPOSE := docker compose $(addprefix --profile ,$(PROFILES))
 
-.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced focus unfocus measure smoke
+.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced focus unfocus measure smoke export-results demo
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -101,8 +101,8 @@ ps: ## Show service status
 download: ## Download + verify one month: make download M=2013-01
 	uv run python -m ingest.download --month $(M)
 
-slice: ## Stream a month into the lake slice by slice (Phase 5): make slice M=2026-10 [SLICE_CHUNKS=100] [AHEAD=1] [CHUNK_MB=256] [NO_WAIT=1]
-	uv run python -m ingest.slicer --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) --ahead $(or $(AHEAD),1) --chunk-mb $(or $(CHUNK_MB),256) $(if $(NO_WAIT),--no-wait,)
+slice: ## Stream a month into the lake slice by slice (Phase 5): make slice M=2026-10 [SLICE_CHUNKS=100] [AHEAD=1] [CHUNK_MB=256] [MAX_SLICES=n: a sample] [NO_WAIT=1]
+	uv run python -m ingest.slicer --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) --ahead $(or $(AHEAD),1) --chunk-mb $(or $(CHUNK_MB),256) $(if $(MAX_SLICES),--max-slices $(MAX_SLICES),) $(if $(NO_WAIT),--no-wait,)
 
 chunk: ## Chunk a downloaded month into the lake: make chunk M=2013-01 [KEEP=1] [TARGET_MB=256]
 	uv run python -m ingest.chunk --month $(M) --target-mb $(or $(TARGET_MB),256) $(if $(KEEP),--keep-download,)
@@ -133,7 +133,7 @@ slice-finalize: preflight ## Month-level reconciliation of a sliced month (Phase
 
 month-sliced: ## Large month, slice by slice, end to end with Prefect (Phase 5): make month-sliced M=2026-10 [SLICE_CHUNKS=100] [AHEAD=2] [FRESH=1: delete the month's raw/ first]
 	@test -n "$(M)" || (echo "usage: make month-sliced M=YYYY-MM" && exit 1)
-	uv run python -m flows.sliced --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) --ahead $(or $(AHEAD),2) $(if $(FRESH),--fresh,)
+	uv run python -m flows.sliced --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) --ahead $(or $(AHEAD),2) $(if $(FRESH),--fresh,) $(if $(MAX_SLICES),--max-slices $(MAX_SLICES),)
 
 maintenance: preflight ## OPTIMIZE/Z-ORDER/VACUUM for a month: make maintenance M=2016-01 PROFILES="lake spark olap"
 	$(COMPOSE) run --rm spark-submit spark/jobs/maintenance.py --month $(M) --timeout-min $(TIMEOUT_MIN)
@@ -154,12 +154,36 @@ lake-compact: ## Make SeaweedFS reclaim deleted space now (volumes with > 20% ga
 	@# weed shell needs the cluster lock for commands that change volumes
 	docker compose --profile lake exec -T seaweedfs sh -c 'printf "lock\nvolume.vacuum -garbageThreshold 0.2\nunlock\n" | weed shell'
 
-destroy: ## Delete ALL of this project's data: containers, volumes, images, data/ (asks to confirm)
-	@read -p "Type 'lichess' to delete every container, volume and image of this project and data/: " a; \
+destroy: ## Export results, then delete ALL of this project's data: containers, volumes, images, data/ (asks to confirm; ADR-018)
+	@read -p "Type 'lichess' to export results, then delete every container, volume and image of this project and data/: " a; \
 		[ "$$a" = lichess ] || { echo aborted; exit 1; }
+	@echo "== exporting results to docs/results/ first (ClickHouse is started if needed)"
+	@$(MAKE) --no-print-directory up PROFILES=olap > /dev/null
+	@$(MAKE) --no-print-directory export-results || { echo "export failed: nothing deleted"; exit 1; }
+	@df -h . | tail -1 | awk '{print "disk free before: " $$4}'
 	docker compose $(addprefix --profile ,$(ALL_PROFILES)) --profile tools down -v --rmi all --remove-orphans
+	-@docker rm -f lichess-measure-probe > /dev/null 2>&1
 	rm -rf data
-	@echo "destroyed. Rebuild: make up-all && make backfill FROM=2013-01 TO=2016-12"
+	@uv run python -m tools.destroy_check
+	@echo "destroyed. Commit docs/results/ if it changed. Rebuild: make demo (or make up-all && make backfill)"
+
+DEMO_MONTHS ?= 2013-01 2013-02 2013-03
+DEMO_SAMPLE ?= 2026-10
+demo: ## The whole platform from a fresh clone: DEMO_MONTHS + one chunk of DEMO_SAMPLE (clocks, evals), marts, dashboards; LIVE=1 adds 5 min of live games (ADR-018)
+	@test -f .env || { cp .env.example .env && echo "created .env from .env.example (local demo passwords)"; }
+	uv sync -q
+	@$(MAKE) --no-print-directory build PROFILES="lake spark bi"
+	@$(MAKE) --no-print-directory focus FOCUS_PROFILES="lake spark olap orch bi$(if $(LIVE), stream,)"
+	@for m in $(DEMO_MONTHS); do $(MAKE) --no-print-directory month-sliced M=$$m || exit 1; done
+	@$(MAKE) --no-print-directory month-sliced M=$(DEMO_SAMPLE) SLICE_CHUNKS=1 MAX_SLICES=1
+	@$(MAKE) --no-print-directory sqlmesh-prod
+	@$(MAKE) --no-print-directory dashboards
+	@if [ -n "$(LIVE)" ]; then $(MAKE) --no-print-directory live-tracked && $(MAKE) --no-print-directory live MINUTES=5; fi
+	@uv run python -m tools.focus status
+	@echo "demo ready. When done: make destroy (frees everything), then make unfocus"
+
+export-results: ## Export run results, reconciliation, benchmarks, DQ and measure reports to docs/results/ (FR-RS1)
+	uv run python -m tools.export_results $(if $(FORCE),--force,)
 
 ch-load: ## Load a month of silver into core.fct_games with DQ-12 reconciliation: make ch-load M=2016-01
 	uv run python -m warehouse.load --month $(M) $(if $(FORCE),--force,)

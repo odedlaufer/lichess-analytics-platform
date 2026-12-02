@@ -334,3 +334,24 @@ def test_month_manifest_missing_after_the_last_slice_is_rebuilt_unverified(tmp_p
     assert sink.reassemble() == raw
     assert m["games_total"] == 400
     assert m["sha256_verified"] is False  # nothing re-read, so nothing to verify
+
+
+def test_sample_stops_after_max_slices_and_says_so(tmp_path: Path) -> None:
+    data = pzstd(make_month())
+    sink = Sink()
+    m = slicer(Source(data), sink, tmp_path, max_slices=1).run(hashlib.sha256(data).hexdigest())
+    assert m["slices"] == 1
+    assert m["sample"] is True
+    assert 0 < m["games_total"] < 400  # part of the month only
+    assert m["sha256_verified"] is False  # a part cannot match the published hash
+    first = sink.json[f"raw/{MONTH}/slice-00/_manifest.json"]
+    assert first["last"] is True  # the flow stops after it
+    with pytest.raises(ValueError, match="FRESH=1"):  # a full run must not take it as whole
+        slicer(Source(data), sink, tmp_path).run()
+
+
+def test_a_full_month_is_not_a_sample(tmp_path: Path) -> None:
+    data = pzstd(make_month())
+    m = slicer(Source(data), Sink(), tmp_path).run(hashlib.sha256(data).hexdigest())
+    assert m["sample"] is False
+    assert m["sha256_verified"] is True

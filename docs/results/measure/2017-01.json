@@ -1,0 +1,22 @@
+{
+  "month": "2017-01",
+  "target": "month-sliced",
+  "exit_code": 0,
+  "minutes": 2.6,
+  "samples": 21,
+  "peak_mib": {
+    "lichess-clickhouse-1": 990,
+    "lichess-postgres-1": 74,
+    "lichess-prefect-server-1": 115,
+    "lichess-seaweedfs-1": 826,
+    "lichess-spark-history-1": 216,
+    "lichess-spark-master-1": 161,
+    "lichess-spark-submit-run": 1306,
+    "lichess-spark-worker-1-1": 2414,
+    "lichess-spark-worker-2-1": 3002
+  },
+  "peak_total_mib": 9104,
+  "min_mem_available_mib": 1644,
+  "oom_kills": [],
+  "disk_free_gib": 43.5
+}

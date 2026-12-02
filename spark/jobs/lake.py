@@ -92,6 +92,16 @@ def ensure_slice_column(spark: SparkSession, path: str, scope: Scope) -> None:
         spark.sql(f"ALTER TABLE delta.`{path}` ADD COLUMNS (slice INT)")
 
 
+def vacuum_now(spark: SparkSession, path: str) -> None:
+    """VACUUM with 0-hour retention, for tables that need no time travel: bronze (a cache)
+    and quarantine (rewritten per month/slice; its old versions only hold rejects)."""
+    spark.conf.set("spark.databricks.delta.retentionDurationCheck.enabled", "false")
+    try:
+        spark.sql(f"VACUUM delta.`{path}` RETAIN 0 HOURS")
+    finally:
+        spark.conf.set("spark.databricks.delta.retentionDurationCheck.enabled", "true")
+
+
 def slice_prefix(root: str, month: str, k: int) -> str:
     return f"{root}/raw/{month}/slice-{k:02d}/"
 
