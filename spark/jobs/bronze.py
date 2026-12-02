@@ -60,14 +60,22 @@ def parse_games(raw: DataFrame, month: str) -> DataFrame:
     """One row per record with structure extracted and a reject reason (null = valid)."""
     value = F.col("value")
     pgn = F.when(value.startswith("[Event "), value).otherwise(F.concat(F.lit("[Event "), value))
+    # Headers end at the first blank line. The three header patterns scan only that block
+    # (~25% of a recent record, whose movetext carries a clock on every move); only the
+    # movetext pattern needs the whole record. Computed once in a first projection.
+    head = F.substring_index("pgn", "\n\n", 1)
     df = raw.select(
         F.regexp_extract("file_name", CHUNK_ID_RE, 1).cast("int").alias("chunk_id"),
         pgn.alias("pgn"),
+    ).select(
+        "chunk_id",
+        "pgn",
+        F.regexp_extract_all(head, F.lit(HEADER_RE), F.lit(1)).alias("_keys"),
+        F.regexp_extract_all(head, F.lit(HEADER_RE), F.lit(2)).alias("_vals"),
+        F.regexp_extract(head, SITE_GAME_ID_RE, 1).alias("_game_id"),
     )
-    keys = F.regexp_extract_all("pgn", F.lit(HEADER_RE), F.lit(1))
-    vals = F.regexp_extract_all("pgn", F.lit(HEADER_RE), F.lit(2))
+    keys, vals, game_id = F.col("_keys"), F.col("_vals"), F.col("_game_id")
     unique_keys: Column = F.size(F.array_distinct(keys)) == F.size(keys)
-    game_id = F.regexp_extract("pgn", SITE_GAME_ID_RE, 1)
 
     return df.select(
         F.when(game_id != "", game_id).alias("game_id"),
