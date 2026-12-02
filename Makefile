@@ -10,7 +10,7 @@ PROFILES ?= lake
 ALL_PROFILES := lake spark stream olap orch bi
 COMPOSE := docker compose $(addprefix --profile ,$(PROFILES))
 
-.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced focus unfocus measure smoke export-results demo
+.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced focus unfocus measure smoke export-results demo bench-cores
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -126,7 +126,7 @@ preflight: ## Check the machine can run a Spark job (no other projects, memory, 
 
 slice-process: preflight ## One slice of a sliced month, bronze to done (Phase 5): make slice-process M=2026-10 K=0
 	@test -n "$(K)" || (echo "usage: make slice-process M=YYYY-MM K=<slice>" && exit 1)
-	$(COMPOSE) run --rm spark-submit spark/jobs/slice.py --month $(M) --slice $(K) --timeout-min $(TIMEOUT_MIN)
+	$(COMPOSE) run --rm spark-submit $(SPARK_CONF) spark/jobs/slice.py --month $(M) --slice $(K) --timeout-min $(TIMEOUT_MIN)
 
 slice-finalize: preflight ## Month-level reconciliation of a sliced month (Phase 5): make slice-finalize M=2026-10
 	$(COMPOSE) run --rm spark-submit spark/jobs/finalize.py --month $(M) --timeout-min $(TIMEOUT_MIN)
@@ -257,6 +257,9 @@ smoke: ## Quick end-to-end check (~3 min): small month, one chunk per slice (201
 measure: ## Run a month end to end and measure peak memory, OOM kills, disk, reconciliation: make measure M=2017-01 [TARGET=month-sliced]
 	@test -n "$(M)" || (echo "usage: make measure M=YYYY-MM" && exit 1)
 	uv run python -m tools.measure --month $(M) --target $(or $(TARGET),month-sliced)
+
+bench-cores: ## BM-4 throughput vs cores per worker, on a real sample of a recent month: make bench-cores [CORES="2 3 4"] [M=2026-10] [SLICE_CHUNKS=10]
+	uv run python -m benchmarks.bm4_cores --cores $(or $(CORES),2 3 4) --month $(or $(M),2026-10) --slice-chunks $(or $(SLICE_CHUNKS),10)
 
 bench: ## BM-1 throughput vs month size: make bench MONTHS="2013-01 2016-01" [VARIANT=baseline]
 	uv run python -m benchmarks.bm1 --variant $(or $(VARIANT),baseline) $(MONTHS)
