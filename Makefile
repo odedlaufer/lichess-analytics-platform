@@ -258,8 +258,8 @@ measure: ## Run a month end to end and measure peak memory, OOM kills, disk, rec
 	@test -n "$(M)" || (echo "usage: make measure M=YYYY-MM" && exit 1)
 	uv run python -m tools.measure --month $(M) --target $(or $(TARGET),month-sliced)
 
-bench-cores: ## BM-4 throughput vs cores per worker, on a real sample of a recent month: make bench-cores [CORES="2 3 4"] [M=2026-10] [SLICE_CHUNKS=10]
-	uv run python -m benchmarks.bm4_cores --cores $(or $(CORES),2 3 4) --month $(or $(M),2026-10) --slice-chunks $(or $(SLICE_CHUNKS),10)
+bench-cores: ## BM-4 throughput vs cores per worker, on a real sample of a recent month: make bench-cores [CORES="2 3 4"] [M=2026-10] [SLICE_CHUNKS=10] [LABEL=...]
+	uv run python -m benchmarks.bm4_cores --cores $(or $(CORES),2 3 4) --month $(or $(M),2026-10) --slice-chunks $(or $(SLICE_CHUNKS),10) $(if $(LABEL),--label "$(LABEL)",)
 
 bench: ## BM-1 throughput vs month size: make bench MONTHS="2013-01 2016-01" [VARIANT=baseline]
 	uv run python -m benchmarks.bm1 --variant $(or $(VARIANT),baseline) $(MONTHS)

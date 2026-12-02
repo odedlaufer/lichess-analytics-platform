@@ -45,9 +45,14 @@ causes are the 2 GiB executor shared by 4 tasks (less memory per task, more GC) 
 threads competing with SeaweedFS and the driver in the Docker VM. One run per setting, so
 differences of a few seconds are within noise; the 2 → 3 gain is not.
 
-Spill is about 8 GiB at every setting (memory + disk spilled bytes, summed over stages). It
-does not grow as the memory per task shrinks, so cores are not its cause; finding where it
-comes from is the next lever.
+**Spill.** The run recorded about 8 GiB of spill at every setting, but that figure counts it three
+times: bronze, silver and annotations of a slice run in one Spark app, and each job recorded the
+app's running totals. The real figure is about 2.7 GiB per run, close to the sample's 2.8 GiB of
+raw PGN. It came from the partitioned Delta writes: Spark sorts every row by the partition
+column before writing, though a slice holds a single month. With
+`spark.sql.maxConcurrentOutputFileWriters 2` the writer keeps a file open per partition
+instead of sorting. Locally, 300k synthetic games went from 424 MiB of spill to none, with the same rows
+and the same number of files. Each job now records only its own stages.
 
 ## Targets (PRD section 3, set at the end of Phase 1)
 

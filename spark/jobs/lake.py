@@ -156,8 +156,15 @@ def read_slice_manifest(spark: SparkSession, root: str, month: str, k: int) -> d
     return {"month": month, "games_total": m["games"], **m}
 
 
+_REPORTED: dict[str, dict[str, int]] = {}
+
+
 def stage_metrics(spark: SparkSession) -> dict[str, int]:
-    """Sum shuffle and spill bytes over all stages of this app (Spark REST API on the driver)."""
+    """Shuffle and spill bytes of this app's stages since the previous call in the same app.
+
+    A slice runs bronze, silver and annotations in one app: each job gets only its own stages
+    (the app's running totals were recorded three times before). Spark REST API on the driver.
+    """
     sc = spark.sparkContext
     if not sc.uiWebUrl:
         return {}
@@ -167,10 +174,13 @@ def stage_metrics(spark: SparkSession) -> dict[str, int]:
             stages = json.loads(resp.read())
     except OSError:
         return {}
-    return {
+    totals = {
         "shuffle_read_bytes": sum(s.get("shuffleReadBytes", 0) for s in stages),
         "shuffle_write_bytes": sum(s.get("shuffleWriteBytes", 0) for s in stages),
         "spill_bytes": sum(
             s.get("memoryBytesSpilled", 0) + s.get("diskBytesSpilled", 0) for s in stages
         ),
     }
+    before = _REPORTED.get(sc.applicationId, {})
+    _REPORTED[sc.applicationId] = totals
+    return {k: max(0, v - before.get(k, 0)) for k, v in totals.items()}

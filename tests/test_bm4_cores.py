@@ -45,3 +45,9 @@ def test_table_shows_speedup_against_the_first_core_count() -> None:
     assert lines[1].endswith("1.00x")
     assert lines[2].split()[0] == "4"
     assert lines[2].endswith(f"{300 / 150:.2f}x")
+
+
+def test_a_label_names_the_variant_and_the_table_keeps_the_core_count() -> None:
+    rows = rows_for(runs(100), "2026-10", 3, "b", {}, label="no-write-sort")
+    assert {r["variant"] for r in rows} == {"cores=3 no-write-sort"}
+    assert table(rows).splitlines()[1].split()[0] == "3"
