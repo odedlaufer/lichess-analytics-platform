@@ -6,7 +6,7 @@ chunks of MONTH, one slice), and read the stage timings the jobs record in ops.p
 Rows go to ops.benchmark_results (experiment BM-4, variant cores=N); a table is printed.
 The workers are restarted with the .env core count at the end, whatever happened.
 
-    make bench-cores [CORES="2 3 4"] [M=2026-10] [SLICE_CHUNKS=10]
+    make bench-cores [CORES="2 3 4"] [M=2026-10] [SLICE_CHUNKS=10] [LABEL=<variant suffix>]
 """
 
 import argparse
@@ -43,7 +43,12 @@ def runs_since(ch: ClickHouseHTTP, month: str, since: datetime) -> dict[str, dic
 
 
 def rows_for(
-    runs: dict[str, dict[str, Any]], month: str, cores: int, bench_id: str, cfg: dict[str, Any]
+    runs: dict[str, dict[str, Any]],
+    month: str,
+    cores: int,
+    bench_id: str,
+    cfg: dict[str, Any],
+    label: str = "",
 ) -> list[dict[str, Any]]:
     """Benchmark rows for one core count: one per stage, plus 'slice' (their sum)."""
     missing = [s for s in (*STAGES, "slice") if runs.get(s, {}).get("status") != "success"]
@@ -60,7 +65,7 @@ def rows_for(
         {
             "bench_id": bench_id,
             "experiment": "BM-4",
-            "variant": f"cores={cores}",
+            "variant": f"cores={cores}" + (f" {label}" if label else ""),
             "month": month,
             "stage": stage,
             "games": games,
@@ -87,7 +92,7 @@ def table(results: list[dict[str, Any]]) -> str:
         base = base or s["seconds"]
         spill = json.loads(s["config"])["spill_bytes"] / 2**20
         lines.append(
-            f"{variant.removeprefix('cores='):>5}  {st['bronze']['seconds']:>8.0f}  "
+            f"{variant.removeprefix('cores=').split()[0]:>5}  {st['bronze']['seconds']:>8.0f}  "
             f"{st['silver']['seconds']:>8.0f}  {st['annotations']['seconds']:>7.0f}  "
             f"{s['seconds']:>7.0f}  {s['games_per_s']:>7.0f}  {s['raw_mib_per_s']:>5.1f}  "
             f"{spill:>9.0f}  {base / s['seconds']:>6.2f}x"
@@ -100,6 +105,7 @@ def main() -> None:
     parser.add_argument("--cores", type=int, nargs="+", default=[2, 3, 4])
     parser.add_argument("--month", default="2026-10")
     parser.add_argument("--slice-chunks", type=int, default=10)
+    parser.add_argument("--label", default="", help="variant suffix, e.g. a config change")
     args = parser.parse_args()
     month = validate_month(args.month)
 
@@ -118,14 +124,16 @@ def main() -> None:
             cmd = ["make", "month-sliced", f"M={month}", "FRESH=1", "MAX_SLICES=1",
                    f"SLICE_CHUNKS={args.slice_chunks}"]  # fmt: skip
             subprocess.run(cmd, env=env, check=True)
-            rows = rows_for(runs_since(ch, month, since), month, cores, bench_id, cfg)
+            runs = runs_since(ch, month, since)
+            rows = rows_for(runs, month, cores, bench_id, cfg, args.label)
             ch.insert("ops.benchmark_results", rows)
             results.extend(rows)
             print(table(results), flush=True)
     finally:
         print(f"BM-4 restoring workers to {default_cores} cores", flush=True)
         restart_workers(default_cores)
-    print(f"BM-4 bench_id={bench_id} month={month} sample={args.slice_chunks} chunks")
+    label = f" label={args.label}" if args.label else ""
+    print(f"BM-4 bench_id={bench_id} month={month} sample={args.slice_chunks} chunks{label}")
     print(table(results))
 
 
