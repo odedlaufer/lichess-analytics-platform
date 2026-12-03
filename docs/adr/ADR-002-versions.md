@@ -27,13 +27,21 @@ Why Spark 4.1.1 and not 4.2: Delta 4.4.0 supports 4.2.0, but the official Spark 
 | seaweedfs | 2 GB (`GOMEMLIMIT=1536MiB`; was 1 GB, OOM-killed, see ADR-006) |
 | spark-master | 768 MB |
 | spark-history | 768 MB |
-| spark-worker × 2 | 3.5 GB each (2.5 GB executor pool + 512 MB daemon + Python workers) |
+| spark-worker × 2 | 3.5 GB each (2.5 GB executor pool + 512 MB daemon + Python workers); executor heap 1792m with `MALLOC_ARENA_MAX=2` since 2026-11 (see below) |
 | spark-submit (driver, on demand) | 2 GB |
 | clickhouse | 3 GB |
 | kafka | 1 GB (heap 512 MB) |
 | postgres | 512 MB |
 | prefect-server | 1 GB |
 | superset | 1.5 GB |
+
+The limits add up to more than the Docker VM (11.7 GB); what counts is the sum of what runs at
+the same time. Processing 2026-11 (`make measure`), during a slice: workers 3.44 + 3.41 GB,
+driver 1.26, SeaweedFS 1.17, ClickHouse 0.74, history 0.33, master, Prefect, Postgres ≈ 10.9 GB,
+43 MiB left; one executor JVM (3.0 GB RSS for a 2 GB heap) was OOM-killed and Spark re-ran its
+work. Since then: executor heap 1792m and two glibc malloc arenas per executor
+(`spark-defaults.conf`), and `make month-sliced` stops the Spark History Server during the run
+(`make history` starts it).
 | Kafka (KRaft) | 4.4.0 | `apache/kafka:4.4.0@sha256:833b867a…9f777e0f` | 0.5 |
 | confluent-kafka (Python) | ≥ 2.6 (locked in `uv.lock`) | `pyproject.toml` | 0.5 |
 | ClickHouse | 26.8.40.7 (26.8 LTS) | `clickhouse/clickhouse-server:26.8.40.7@sha256:6d462904…2330d59` | 0.4 |

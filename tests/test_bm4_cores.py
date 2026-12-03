@@ -1,8 +1,10 @@
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from benchmarks.bm1 import spark_default
 from benchmarks.bm4_cores import rows_for, table
 
 
@@ -51,3 +53,11 @@ def test_a_label_names_the_variant_and_the_table_keeps_the_core_count() -> None:
     rows = rows_for(runs(100), "2026-10", 3, "b", {}, label="no-write-sort")
     assert {r["variant"] for r in rows} == {"cores=3 no-write-sort"}
     assert table(rows).splitlines()[1].split()[0] == "3"
+
+
+def test_spark_default_reads_the_jobs_conf(tmp_path: Path) -> None:
+    conf = tmp_path / "spark-defaults.conf"
+    conf.write_text("# comment\nspark.executor.memory    1792m\nspark.executor.cores 3\n")
+    assert spark_default("spark.executor.memory", str(conf)) == "1792m"
+    assert spark_default("spark.driver.memory", str(conf)) is None
+    assert spark_default("spark.executor.memory") is not None  # the repo's own file
