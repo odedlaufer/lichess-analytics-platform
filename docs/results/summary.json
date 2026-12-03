@@ -1,7 +1,7 @@
 {
-  "months_reconciled": 51,
-  "games_reconciled": 240967422,
-  "games_in_warehouse": 240968481,
+  "months_reconciled": 52,
+  "games_reconciled": 336113815,
+  "games_in_warehouse": 336114849,
   "largest_month": "2026-10",
   "months": [
     {
@@ -411,6 +411,14 @@
       "quarantined": 10,
       "clickhouse": 95395618,
       "clickhouse_reconciled": true
+    },
+    {
+      "month": "2026-11",
+      "games": 95146393,
+      "silver": 95146368,
+      "quarantined": 25,
+      "clickhouse": 95146368,
+      "clickhouse_reconciled": true
     }
   ],
   "throughput": [
@@ -767,9 +775,16 @@
     {
       "job": "annotations",
       "month": "2026-10",
-      "rows": 108739536,
-      "seconds": 3247.0,
-      "rows_per_s": 33490
+      "rows": 110169442,
+      "seconds": 3281.9,
+      "rows_per_s": 33569
+    },
+    {
+      "job": "annotations",
+      "month": "2026-11",
+      "rows": 104252239,
+      "seconds": 2162.6,
+      "rows_per_s": 48208
     },
     {
       "job": "bronze",
@@ -1124,9 +1139,16 @@
     {
       "job": "bronze",
       "month": "2026-10",
-      "rows": 112346813,
-      "seconds": 7033.9,
-      "rows_per_s": 15972
+      "rows": 113647913,
+      "seconds": 7081.7,
+      "rows_per_s": 16048
+    },
+    {
+      "job": "bronze",
+      "month": "2026-11",
+      "rows": 95146393,
+      "seconds": 2374.9,
+      "rows_per_s": 40064
     },
     {
       "job": "silver",
@@ -1481,9 +1503,16 @@
     {
       "job": "silver",
       "month": "2026-10",
-      "rows": 99427921,
-      "seconds": 3646.5,
+      "rows": 100729021,
+      "seconds": 3694.1,
       "rows_per_s": 27267
+    },
+    {
+      "job": "silver",
+      "month": "2026-11",
+      "rows": 95146393,
+      "seconds": 2674.3,
+      "rows_per_s": 35578
     }
   ]
 }

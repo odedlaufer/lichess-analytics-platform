@@ -1,0 +1,29 @@
+{
+  "month": "2026-11",
+  "target": "month-sliced",
+  "exit_code": 0,
+  "minutes": 624.0,
+  "samples": 4807,
+  "peak_mib": {
+    "lichess-clickhouse-1": 2690,
+    "lichess-postgres-1": 89,
+    "lichess-prefect-server-1": 201,
+    "lichess-seaweedfs-1": 1626,
+    "lichess-spark-history-1": 397,
+    "lichess-spark-master-1": 195,
+    "lichess-spark-submit-run": 1553,
+    "lichess-spark-worker-1-1": 3455,
+    "lichess-spark-worker-2-1": 3414,
+    "lichess-superset-1": 41
+  },
+  "peak_total_mib": 13662,
+  "min_mem_available_mib": 43,
+  "oom_kills": [
+    "[231726.372724] Out of memory: Killed process 45872 (java) total-vm:12178288kB, anon-rss:3118112kB, file-rss:764kB, shmem-rss:0kB, UID:185 pgtables:9664kB oom_score_adj:0"
+  ],
+  "disk_free_gib": 10.7,
+  "vm_disk_growth_gib": 34.2,
+  "host_disk_growth_gib": 39.4,
+  "compressed_gib": 42.2,
+  "peak_disk_ratio": 0.93
+}
