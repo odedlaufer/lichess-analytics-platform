@@ -402,26 +402,91 @@ class Slicer:
         return manifest
 
 
-class HttpSource:
-    """The month's file over HTTPS; a Range request when resuming from an offset."""
+DEFAULT_CONNECTIONS = 4
+DEFAULT_BLOCK_BYTES = 32 << 20
 
-    def __init__(self, url: str) -> None:
+
+class HttpSource:
+    """The month's file over HTTPS, from any offset.
+
+    Lichess serves each connection at about 0.8 MiB/s (measured 2026-12: one connection
+    0.8 MiB/s, four 2.8 MiB/s), so the file is fetched as consecutive byte ranges by a few
+    connections at once and yielded in order. About ``connections + 1`` blocks are in memory
+    (5 x 32 MiB). ``connections=1`` is one plain stream.
+    """
+
+    def __init__(
+        self,
+        url: str,
+        connections: int = DEFAULT_CONNECTIONS,
+        block_bytes: int = DEFAULT_BLOCK_BYTES,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
         from ingest.download import USER_AGENT
 
-        self.url = url
+        self.url, self.connections, self.block_bytes = url, connections, block_bytes
         self.client = httpx.Client(
             headers={"User-Agent": USER_AGENT},
             timeout=httpx.Timeout(60.0, read=120.0),
             follow_redirects=True,
+            transport=transport,
+            limits=httpx.Limits(max_connections=max(1, connections)),
         )
+        self._size: int | None = None
+
+    def size(self) -> int:
+        if self._size is None:
+            resp = self.client.head(self.url)
+            resp.raise_for_status()
+            self._size = int(resp.headers["content-length"])
+        return self._size
 
     def open(self, offset: int) -> Iterator[bytes]:
+        if self.connections <= 1:
+            yield from self._stream(offset)
+        else:
+            yield from self._blocks(offset)
+
+    def _stream(self, offset: int) -> Iterator[bytes]:
         headers = {"Range": f"bytes={offset}-"} if offset else {}
         with self.client.stream("GET", self.url, headers=headers) as resp:
             if offset and resp.status_code != 206:
                 raise RuntimeError(f"range request at {offset} answered {resp.status_code}")
             resp.raise_for_status()
             yield from resp.iter_bytes(1 << 20)
+
+    def _fetch(self, start: int, end: int) -> bytes:
+        resp = self.client.get(self.url, headers={"Range": f"bytes={start}-{end}"})
+        if resp.status_code != 206:
+            raise RuntimeError(f"range request at {start} answered {resp.status_code}")
+        if len(resp.content) != end - start + 1:
+            raise httpx.RemoteProtocolError(
+                f"range {start}-{end}: received {len(resp.content)} bytes"
+            )
+        return resp.content
+
+    def _blocks(self, offset: int) -> Iterator[bytes]:
+        from collections import deque
+        from concurrent.futures import Future, ThreadPoolExecutor
+
+        size = self.size()
+        starts = iter(range(offset, size, self.block_bytes))
+        pool = ThreadPoolExecutor(self.connections, thread_name_prefix="range")
+        pending: deque[Future[bytes]] = deque()
+        try:
+            for start in itertools.islice(starts, self.connections):
+                pending.append(pool.submit(self._fetch, start, self._end(start, size)))
+            while pending:
+                block = pending.popleft().result()  # in order; a failed range raises here
+                nxt = next(starts, None)
+                if nxt is not None:
+                    pending.append(pool.submit(self._fetch, nxt, self._end(nxt, size)))
+                yield block
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+
+    def _end(self, start: int, size: int) -> int:
+        return min(start + self.block_bytes, size) - 1
 
 
 def s3_slice_sink(bucket: str) -> "SliceSink":
@@ -467,6 +532,12 @@ def main() -> None:
     parser.add_argument("--max-slices", type=int, help="stop after N slices: a sample (demo)")
     parser.add_argument("--no-wait", action="store_true", help="no backpressure (standalone test)")
     parser.add_argument(
+        "--connections",
+        type=int,
+        default=DEFAULT_CONNECTIONS,
+        help="parallel range requests (Lichess serves each at ~0.8 MiB/s)",
+    )
+    parser.add_argument(
         "--max-outage-min",
         type=float,
         default=DEFAULT_MAX_OUTAGE_S / 60,
@@ -481,7 +552,7 @@ def main() -> None:
     data_dir = Path(os.environ.get("DATA_DIR", "data"))
     slicer = Slicer(
         month,
-        HttpSource(f"{BASE_URL}/{file_name(month)}"),
+        HttpSource(f"{BASE_URL}/{file_name(month)}", connections=args.connections),
         s3_slice_sink(os.environ["LAKE_BUCKET"]),
         data_dir / "tmp" / f"slices-{month}",
         chunk_bytes=args.chunk_mb << 20,

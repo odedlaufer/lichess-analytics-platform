@@ -58,6 +58,16 @@ On the laptop (last row of the table) spill went from ~2.7 GiB to 0 and the time
 the sort was not what limited speed. What it saves is temporary disk, which a full month
 measures (`make measure` now samples disk growth; Phase 5 gate).
 
+## 2026-11 end to end (Phase 5 gate run)
+
+`make measure M=2026-11`: 95,146,393 games, 28 GiB compressed, 8 slices, 3 cores per worker,
+no write sort. Peak disk growth 39.4 GiB on the laptop (about 1.4× the compressed file; gate
+< 1.5×), no manual cleanup. 624 minutes, of which the download was 600: Lichess served the
+single stream at ~0.75 MiB/s. Spark per slice of ~13M games: bronze 5.4 min, silver 6.1,
+annotations 4.6 (16 min; 29 min for 2026-10 at 2 cores with the write sort). Finalize 2.2 min,
+maintenance 6, ClickHouse load 2.4. One executor OOM-killed (fixed in the memory budget,
+ADR-002); downloads now use 4 connections (ADR-017).
+
 ## Targets (PRD section 3, set at the end of Phase 1)
 
 | Metric | Baseline | Target |

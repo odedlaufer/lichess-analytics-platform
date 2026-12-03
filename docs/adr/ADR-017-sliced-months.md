@@ -37,6 +37,14 @@ marked done; nothing consumed the slices yet.
 - **Overlap download and compute:** the flow runs the slicer with `ahead = 2`, so slice k + 1
   downloads while slice k is processed (`ahead = 1` would serialise them).
 
+- **Parallel range download** (Phase 5, after 2026-11). Lichess serves each connection at
+  about 0.8 MiB/s: the 28 GiB of 2026-11 took 10 h on one stream while Spark needed ~16 min
+  per slice. Measured from the laptop: 1 connection 0.8 MiB/s, 4 connections 2.8 MiB/s. The
+  slicer now fetches consecutive 32 MiB ranges over 4 connections (`--connections`) and parses
+  them in order; at most ~5 blocks (160 MiB) are held in memory. A failed or short range
+  raises, and the slicer's restart logic resumes the slice as before. Four connections is a
+  deliberate limit (polite use of a free service).
+
 ## Consequences
 - Peak local disk ≈ one slice of raw chunks being written + one slice of raw chunks until its
   bronze reconciles + one slice of bronze + the month's silver so far; to be measured on a real
