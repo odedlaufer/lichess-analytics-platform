@@ -17,7 +17,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from benchmarks.bm1 import git_sha
+from benchmarks.bm1 import git_sha, spark_default
 from ops.clickhouse import ClickHouseHTTP
 from ops.months import validate_month
 
@@ -111,8 +111,12 @@ def main() -> None:
 
     ch = ClickHouseHTTP.from_env()
     bench_id = str(uuid.uuid4())
-    cfg = {"workers": len(WORKERS), "executor_memory": "2g", "sample_chunks": args.slice_chunks,
-           "git_sha": git_sha()}  # fmt: skip
+    cfg = {
+        "workers": len(WORKERS),
+        "executor_memory": spark_default("spark.executor.memory"),
+        "sample_chunks": args.slice_chunks,
+        "git_sha": git_sha(),
+    }
     results: list[dict[str, Any]] = []
     default_cores = int(os.environ.get("SPARK_WORKER_CORES", "3"))
     try:

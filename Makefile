@@ -10,7 +10,7 @@ PROFILES ?= lake
 ALL_PROFILES := lake spark stream olap orch bi
 COMPOSE := docker compose $(addprefix --profile ,$(PROFILES))
 
-.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench slice-process slice-finalize month-sliced focus unfocus measure smoke export-results demo bench-cores
+.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench history slice-process slice-finalize month-sliced focus unfocus measure smoke export-results demo bench-cores
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -133,7 +133,11 @@ slice-finalize: preflight ## Month-level reconciliation of a sliced month (Phase
 
 month-sliced: ## Large month, slice by slice, end to end with Prefect (Phase 5): make month-sliced M=2026-10 [SLICE_CHUNKS=100] [AHEAD=2] [FRESH=1: delete the month's raw/ first]
 	@test -n "$(M)" || (echo "usage: make month-sliced M=YYYY-MM" && exit 1)
+	@docker stop lichess-spark-history-1 > /dev/null 2>&1 && echo "spark-history stopped for the run (~0.4 GB of memory); start it again: make history" || true
 	uv run python -m flows.sliced --month $(M) --slice-chunks $(or $(SLICE_CHUNKS),100) --ahead $(or $(AHEAD),2) $(if $(FRESH),--fresh,) $(if $(MAX_SLICES),--max-slices $(MAX_SLICES),)
+
+history: ## Start the Spark History Server (month-sliced stops it to free memory during a run)
+	docker compose --profile lake --profile spark up -d --wait spark-history
 
 maintenance: preflight ## OPTIMIZE/Z-ORDER/VACUUM for a month: make maintenance M=2016-01 PROFILES="lake spark olap"
 	$(COMPOSE) run --rm spark-submit spark/jobs/maintenance.py --month $(M) --timeout-min $(TIMEOUT_MIN)
@@ -176,6 +180,7 @@ demo: ## The whole platform from a fresh clone: DEMO_MONTHS + one chunk of DEMO_
 	@$(MAKE) --no-print-directory focus FOCUS_PROFILES="lake spark olap orch bi$(if $(LIVE), stream,)"
 	@for m in $(DEMO_MONTHS); do $(MAKE) --no-print-directory month-sliced M=$$m || exit 1; done
 	@$(MAKE) --no-print-directory month-sliced M=$(DEMO_SAMPLE) SLICE_CHUNKS=1 MAX_SLICES=1
+	@$(MAKE) --no-print-directory history
 	@$(MAKE) --no-print-directory sqlmesh-prod
 	@$(MAKE) --no-print-directory dashboards
 	@if [ -n "$(LIVE)" ]; then $(MAKE) --no-print-directory live-tracked && $(MAKE) --no-print-directory live MINUTES=5; fi

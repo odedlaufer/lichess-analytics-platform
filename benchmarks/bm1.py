@@ -12,6 +12,7 @@ import os
 import subprocess
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from ops.clickhouse import ClickHouseHTTP
@@ -19,6 +20,15 @@ from ops.months import validate_month
 
 STAGES = ("download", "chunk", "bronze")
 PROFILES = "lake spark olap"
+
+
+def spark_default(key: str, path: str = "spark/conf/spark-defaults.conf") -> str | None:
+    """A value from spark-defaults.conf (what the jobs run with), or None."""
+    for line in Path(path).read_text().splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == key:
+            return parts[1]
+    return None
 
 
 def git_sha() -> str:
@@ -32,7 +42,7 @@ def config() -> dict[str, Any]:
         "workers": 2,
         "worker_cores": int(os.environ.get("SPARK_WORKER_CORES", "3")),
         "worker_memory": os.environ.get("SPARK_WORKER_MEMORY", "2560m"),
-        "executor_memory": "2g",
+        "executor_memory": spark_default("spark.executor.memory"),
         "chunk_target_mb": 256,
         "git_sha": git_sha(),
     }
