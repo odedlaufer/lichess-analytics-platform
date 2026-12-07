@@ -73,7 +73,7 @@ make destroy    # exports results, removes every container, volume, image and da
 `make demo` stops other projects' containers for the duration (`make focus`); `make unfocus`
 restarts them. Other entry points: `make month M=2016-01` (whole month), `make month-sliced
 M=2026-11` (large month), `make measure M=…`, `make bench-cores`, `make export-results`,
-`make test` (unit tests, no services), `make help`.
+`make test` (unit tests, no services), `make help`. When something fails: [runbook](docs/runbook.md).
 
 | Service | URL |
 | --- | --- |
