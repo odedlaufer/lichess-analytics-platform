@@ -21,7 +21,8 @@ the published file to the warehouse, and leaves nothing on disk when it is not r
 | Resting footprint | 0 GB after `make destroy`; `make demo` rebuilds everything from a fresh clone in ~15 min |
 
 Results are exported from the platform's own ops tables to [`docs/results/`](docs/results)
-(`make export-results`), so they survive the data being deleted.
+(`make export-results`), so they survive the data being deleted. **[Results site](https://odedlaufer.github.io/lichess-analytics-platform/)**:
+the same numbers with charts, rebuilt from `docs/results/` on every merge.
 
 ## Architecture
 
