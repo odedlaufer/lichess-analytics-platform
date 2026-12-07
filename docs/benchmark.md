@@ -66,7 +66,7 @@ no write sort. Peak disk growth 39.4 GiB on the laptop (about 1.4× the compress
 single stream at ~0.75 MiB/s. Spark per slice of ~13M games: bronze 5.4 min, silver 6.1,
 annotations 4.6 (16 min; 29 min for 2026-10 at 2 cores with the write sort). Finalize 2.2 min,
 maintenance 6, ClickHouse load 2.4. One executor OOM-killed (fixed in the memory budget,
-ADR-002); downloads now use 4 connections (ADR-017).
+ADR-002); a parallel download option was added (ADR-017).
 
 ## Targets (PRD section 3, set at the end of Phase 1)
 

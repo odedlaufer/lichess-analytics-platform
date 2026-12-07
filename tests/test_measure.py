@@ -165,3 +165,22 @@ def test_no_ratio_without_the_compressed_size(tmp_path: Path) -> None:
     assert out["host_disk_growth_gib"] == 0.0
     assert out["peak_disk_ratio"] is None
     assert "gate" not in report(out)
+
+
+def test_compressed_size_is_the_published_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from tools import measure
+
+    def head(url: str, **kw: object) -> httpx.Response:
+        assert url.endswith("lichess_db_standard_rated_2026-09.pgn.zst")
+        req = httpx.Request("HEAD", url)
+        return httpx.Response(200, headers={"content-length": "30000000000"}, request=req)
+
+    def down(url: str, **kw: object) -> httpx.Response:
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(httpx, "head", head)
+    assert measure.compressed_bytes("2026-09") == 30_000_000_000
+    monkeypatch.setattr(httpx, "head", down)
+    assert measure.compressed_bytes("2026-09") is None
