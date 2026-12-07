@@ -230,18 +230,21 @@ def report(s: dict[str, Any]) -> str:
 
 
 def compressed_bytes(month: str) -> int | None:
-    """The month's compressed size: bytes the slicer wrote in its latest successful run."""
-    from warehouse.load import admin
+    """The month's published file size (Content-Length from Lichess); None if unreachable.
 
-    sql = (
-        "SELECT bytes_out FROM ops.pipeline_runs WHERE job = 'slice' AND status = 'success' "
-        f"AND month = '{validate_month(month)}' ORDER BY started_at DESC LIMIT 1"
-    )
+    Not the slicer's chunk bytes: chunks are recompressed at level 3 and are ~1.5x larger.
+    """
+    import httpx
+
+    from ingest.download import BASE_URL, USER_AGENT, file_name
+
+    url = f"{BASE_URL}/{file_name(validate_month(month))}"
     try:
-        out = admin().query(sql).strip()
-    except OSError:
+        resp = httpx.head(url, headers={"User-Agent": USER_AGENT}, follow_redirects=True)
+        resp.raise_for_status()
+        return int(resp.headers["content-length"])
+    except (httpx.HTTPError, KeyError, ValueError):
         return None
-    return int(out) if out.isdigit() else None
 
 
 def main() -> None:

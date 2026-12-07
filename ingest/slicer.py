@@ -402,17 +402,19 @@ class Slicer:
         return manifest
 
 
-DEFAULT_CONNECTIONS = 4
+DEFAULT_CONNECTIONS = 1  # parallel mode unproven against Lichess (ADR-017)
 DEFAULT_BLOCK_BYTES = 32 << 20
 
 
 class HttpSource:
     """The month's file over HTTPS, from any offset.
 
-    Lichess serves each connection at about 0.8 MiB/s (measured 2026-12: one connection
-    0.8 MiB/s, four 2.8 MiB/s), so the file is fetched as consecutive byte ranges by a few
-    connections at once and yielded in order. About ``connections + 1`` blocks are in memory
-    (5 x 32 MiB). ``connections=1`` is one plain stream.
+    ``connections=1`` (default) is one plain stream. With more, the file is fetched as
+    consecutive byte ranges by that many connections at once and yielded in order; about
+    ``connections + 1`` blocks are in memory (5 x 32 MiB). Lichess's speed per connection
+    varies (0.8 MiB/s on 2026-12-03, 12 MB/s on 2026-12-07); the parallel mode helps when it
+    is slow, but against Lichess it delivered no first range in 2 minutes on 2026-12-07
+    (cause not found), so it is opt-in: ``--connections 4``.
     """
 
     def __init__(
@@ -535,7 +537,7 @@ def main() -> None:
         "--connections",
         type=int,
         default=DEFAULT_CONNECTIONS,
-        help="parallel range requests (Lichess serves each at ~0.8 MiB/s)",
+        help="parallel range requests (opt-in, unproven against Lichess; ADR-017)",
     )
     parser.add_argument(
         "--max-outage-min",

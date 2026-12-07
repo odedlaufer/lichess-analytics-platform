@@ -44,6 +44,10 @@ marked done; nothing consumed the slices yet.
   them in order; at most ~5 blocks (160 MiB) are held in memory. A failed or short range
   raises, and the slicer's restart logic resumes the slice as before. Four connections is a
   deliberate limit (polite use of a free service).
+  **Update 2026-12-07: default back to 1 connection.** Against Lichess the parallel mode
+  received no complete 32 MiB range in 2 minutes, while one connection (curl and the
+  project's client) got 12 MB/s that day; the cause is not found (it works against a local
+  server that throttles each connection). `--connections 4` stays available for slow days.
 
 ## Consequences
 - Peak local disk ≈ one slice of raw chunks being written + one slice of raw chunks until its
