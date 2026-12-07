@@ -57,6 +57,9 @@ flowchart LR
 - **Measured tuning:** `make measure` samples memory and disk every 5 s during a run and reports
   peak per container, OOM kills and the disk ratio; `make bench-cores` compares Spark settings
   on a real sample.
+- **Alerts** (FR-PF4): downloads retry with exponential backoff; a flow that still fails posts
+  one Slack message (month, reason, link to the Prefect run), titled "Reconciliation broken"
+  when a count check failed. Set `SLACK_WEBHOOK_URL` in `.env`; `make alert-test` checks it.
 
 ## Run it yourself
 

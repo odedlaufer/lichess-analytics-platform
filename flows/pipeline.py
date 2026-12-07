@@ -5,6 +5,9 @@ target (preflight, heartbeat and watchdog included). backfill runs process-month
 at a time (concurrency 1: disk), skips months the ops tables show complete, and stops at the
 first failure unless --continue-on-error. Rerunning resumes where it stopped.
 
+Network stages retry with exponential backoff and jitter (FR-PF4); a flow that still fails
+posts one Slack alert (ops/alerts.py).
+
     make backfill FROM=2013-01 TO=2016-12
 """
 
@@ -15,7 +18,9 @@ from collections import deque
 from typing import Any
 
 from prefect import flow, get_run_logger, task
+from prefect.tasks import exponential_backoff
 
+from ops.alerts import flow_failed
 from ops.clickhouse import ClickHouseHTTP
 from ops.months import months_between, validate_month
 
@@ -31,6 +36,10 @@ STAGES = (
     "ch-load",
 )
 NETWORK_STAGES = {"download"}
+RETRIES = 3
+RETRY_DELAYS = exponential_backoff(backoff_factor=30)(RETRIES)  # 30, 60, 120 s
+RETRY_JITTER = 0.5  # each delay up to 50% longer, so reruns do not hit Lichess in step
+ALERTS: dict[str, Any] = {"on_failure": [flow_failed], "on_crashed": [flow_failed]}
 COMPLETE_JOBS = ("bronze", "silver", "annotations", "maintenance")
 PROFILES = "lake spark olap"
 TIMEOUT_MIN = 90
@@ -86,17 +95,27 @@ def run_stage(target: str, month: str, extra: dict[str, str] | None = None) -> N
         )
 
 
-@flow(name="process-month")
+def retry_options(target: str) -> dict[str, Any]:
+    """Retries with backoff for network stages; none for the rest (they fail for a reason)."""
+    if target not in NETWORK_STAGES:
+        return {"retries": 0}
+    return {
+        "retries": RETRIES,
+        "retry_delay_seconds": RETRY_DELAYS,
+        "retry_jitter_factor": RETRY_JITTER,
+    }
+
+
+@flow(name="process-month", **ALERTS)
 def process_month(month: str) -> None:
     validate_month(month)
     for target in STAGES:
-        retries = 3 if target in NETWORK_STAGES else 0
         run_stage.with_options(
-            name=target, task_run_name=f"{target}-{month}", retries=retries, retry_delay_seconds=60
+            name=target, task_run_name=f"{target}-{month}", **retry_options(target)
         )(target, month)
 
 
-@flow(name="backfill")
+@flow(name="backfill", **ALERTS)
 def backfill(start: str, end: str, force: bool = False, continue_on_error: bool = False) -> Any:
     logger = get_run_logger()
     ch = ClickHouseHTTP.from_env()

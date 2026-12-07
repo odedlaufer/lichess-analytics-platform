@@ -30,7 +30,7 @@ from typing import Any, Protocol
 
 from prefect import flow, get_run_logger
 
-from flows.pipeline import run_stage
+from flows.pipeline import ALERTS, run_stage
 from ingest.slicer import DEFAULT_CHUNK_BYTES, DEFAULT_SLICE_CHUNKS
 from ops.months import validate_month
 
@@ -146,7 +146,7 @@ def start_slicer(cmd: list[str], log_path: Path) -> subprocess.Popen[bytes]:
         return subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT)
 
 
-@flow(name="process-month-sliced")
+@flow(name="process-month-sliced", **ALERTS)
 def process_month_sliced(
     month: str,
     slice_chunks: int = DEFAULT_SLICE_CHUNKS,
