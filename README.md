@@ -1,53 +1,96 @@
 # Lichess Analytics Platform
 
-Large-scale batch (Spark + Delta on MinIO) and real-time OLAP (Kafka + ClickHouse) analytics on public Lichess data.
+[![ci](https://github.com/odedlaufer/lichess-analytics-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/odedlaufer/lichess-analytics-platform/actions/workflows/ci.yml)
 
-> Status: Phase 3 complete: 134.9M games in ClickHouse (every month reconciled lake → warehouse), SQLMesh models with unit tests and audits, three Superset dashboards built from code; dashboard queries p95 44 ms. Phase 4 complete: live collectors → Kafka → ClickHouse, end-to-end p95 1.27 s over a 6-hour capture (100% uptime), live rows replaced by the monthly dump with zero duplicates. Phase 5 in progress: large months stream from Lichess into the lake slice by slice and are processed one slice at a time (`make month-sliced`, ADR-017); next, a recent ~95M-game month end to end and the scaling benchmark.
+Batch and real-time analytics on every public Lichess game, built on a laptop: self-managed
+Spark and Delta Lake on S3-compatible storage, Kafka, ClickHouse, SQLMesh, Prefect and Superset.
+A recent month is ~95M games and 211 GiB of raw PGN. The platform reconciles every game from
+the published file to the warehouse, and leaves nothing on disk when it is not running.
 
-## Phase 0 gate
-| Check | Result |
+## Results
+
+| | |
 | --- | --- |
-| `make up-all`: 10 services healthy | ✅ ~2.9 GB idle memory |
-| Spark writes Delta to the lake (`make gate`) | ✅ 1,000 rows in 12 s |
-| ClickHouse reads it via `s3()` and `deltaLake()` | ✅ count and sum match |
-| `make test-integration` | ✅ 20 passed |
+| Games processed and reconciled | **336,113,815** across 52 months (2013–2016, 2017-01, 2017-04, 2026-10, 2026-11), exact at every layer: Lichess count → lake bronze → silver (+ quarantine) → ClickHouse ([per month](docs/reconciliation.md), [data](docs/results/reconciliation.csv)) |
+| Largest month | 2026-10: 95,395,628 games, 211 GiB raw, processed slice by slice in an 11.7 GB Docker VM |
+| Peak disk for a recent month | ~1.4× the compressed file (target < 1.5×), no manual cleanup ([measure](docs/results/measure/2026-11.json)) |
+| Spark per 13M-game slice | 16 min, down from 29: header-only parse 1.58×, 3 cores per worker 1.53×, no sort before partitioned writes (spill 2.7 GiB → 0) ([benchmarks](docs/benchmark.md)) |
+| Bronze throughput | ~88 MiB/s of raw PGN on recent months, 2.6× the Phase 1 baseline |
+| Dashboards | p95 44 ms per query on 134.9M games (Phase 3) |
+| Live path | Lichess → Kafka → ClickHouse, end-to-end p95 1.27 s over a 6-hour capture; live rows replaced by the monthly dump with zero duplicates (Phase 4) |
+| Resting footprint | 0 GB after `make destroy`; `make demo` rebuilds everything from a fresh clone in ~15 min |
 
-## Quickstart
-Requires: Python 3.12, [uv](https://docs.astral.sh/uv/), Docker.
+Results are exported from the platform's own ops tables to [`docs/results/`](docs/results)
+(`make export-results`), so they survive the data being deleted.
 
-```bash
-cp .env.example .env            # then set S3_SECRET_KEY
-make setup
-make lint typecheck test        # unit tests, no services needed
-make up-all                     # every service
-make up PROFILES=lake           # object store only
-make test-integration           # tests against running services
-make build PROFILES="lake spark"        # build the Spark image
-make up PROFILES="lake spark"           # + Spark cluster
-make spark-smoke PROFILES="lake spark"  # Delta round-trip on the cluster
-make up PROFILES="lake spark olap"      # + ClickHouse
-make gate PROFILES="lake spark olap"    # Phase 0 gate: Spark -> Delta -> ClickHouse
-make up PROFILES="lake stream"          # + Kafka (creates topics)
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Batch
+    D[Lichess monthly dump<br/>.pgn.zst] -->|stream, game-aligned chunks| S[slicer]
+    S --> R[(raw/ on SeaweedFS S3)]
+    R --> B[Spark: bronze]
+    B --> SV[silver + quarantine]
+    SV --> A[annotations<br/>clocks, evals]
+  end
+  subgraph Live
+    L[Lichess live API] --> K[Kafka] --> CL[ClickHouse live tables]
+  end
+  A -->|deltaLake table function| CH[(ClickHouse core.fct_games)]
+  CL --> CH
+  CH --> M[SQLMesh marts] --> SS[Superset]
+  P[Prefect] -. orchestrates .-> S & B & CH
+  CH -. ops tables .-> X[docs/results]
 ```
 
-## Local services
-| Service | Profile | URL |
-| --- | --- | --- |
-| SeaweedFS S3 API | lake | http://localhost:28333 |
-| SeaweedFS filer UI | lake | http://localhost:28888 |
-| SeaweedFS master UI | lake | http://localhost:29333 |
-| Spark master UI | spark | http://localhost:28080 |
-| Spark worker UIs | spark | http://localhost:28081, :28082 |
-| Spark History Server | spark | http://localhost:28180 |
-| ClickHouse HTTP | olap | http://localhost:28123 (play UI: /play) |
-| ClickHouse native | olap | localhost:29000 |
-| Kafka (host clients) | stream | localhost:29092 |
-| Postgres (metadata) | olap, orch, bi | localhost:25432 |
-| Prefect UI / API | orch | http://localhost:24200 |
-| Superset | bi (+ olap) | http://localhost:28088 |
+- **Large months, slice by slice** ([ADR-017](docs/adr/ADR-017-sliced-months.md)): the slicer streams the
+  month from Lichess into ~13M-game slices; each slice goes through bronze, silver and
+  annotations and its raw data is deleted before the next. Markers make every step safe to
+  rerun; duplicates across slices are caught at the month level.
+- **Reconciliation, not hope:** every stage writes expected vs actual counts to
+  `ops.reconciliation`; a month is loaded into ClickHouse only when silver equals what the lake
+  reconciled. Rejected rows go to quarantine with the rule that failed.
+- **Zero resting footprint** ([ADR-018](docs/adr/ADR-018-zero-footprint.md)): local data is a disposable cache of
+  Lichess; results live in the repo.
+- **Measured tuning:** `make measure` samples memory and disk every 5 s during a run and reports
+  peak per container, OOM kills and the disk ratio; `make bench-cores` compares Spark settings
+  on a real sample.
 
-## Layout
-See `docs/adr/` for decisions. Full structure and roadmap tracked in the PRD.
+## Run it yourself
+
+Requires Docker (12 GB of memory for the VM), Python 3.12, [uv](https://docs.astral.sh/uv/), ~15 GB of free disk.
+
+```bash
+make demo       # ~15 min: builds the stack, processes 2013-01..03 + a sample of 2026-10, dashboards
+make destroy    # exports results, removes every container, volume, image and data/ (0 GB left)
+```
+
+`make demo` stops other projects' containers for the duration (`make focus`); `make unfocus`
+restarts them. Other entry points: `make month M=2016-01` (whole month), `make month-sliced
+M=2026-11` (large month), `make measure M=…`, `make bench-cores`, `make export-results`,
+`make test` (unit tests, no services), `make help`.
+
+| Service | URL |
+| --- | --- |
+| Superset dashboards | http://localhost:28088 |
+| Prefect | http://localhost:24200 |
+| Spark master / History Server | http://localhost:28080 / http://localhost:28180 |
+| ClickHouse SQL | http://localhost:28123/play |
+
+## Stack
+
+Spark 4.1.1 standalone (2 workers) · Delta Lake 4.4.0 · SeaweedFS (S3) · ClickHouse 26.8 LTS ·
+Kafka 4.4 (KRaft) · SQLMesh · Prefect 3 · Superset 6.1 · Pandera · Python 3.12 + uv · Docker
+Compose · GitHub Actions. Versions and the memory budget: [ADR-002](docs/adr/ADR-002-versions.md);
+every decision: [`docs/adr/`](docs/adr).
+
+## Status
+
+Phases 0–4 complete (stack, lake, warehouse and dashboards, live path). Phase 5 (scale and
+tuning) nearly complete: a third recent month as the final gate run and the benchmark report
+remain. Phase 6 (hardening and launch) in progress.
 
 ## License
+
 MIT. Lichess data is CC0.

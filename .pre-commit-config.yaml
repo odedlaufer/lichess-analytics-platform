@@ -11,14 +11,18 @@ repos:
       - id: check-added-large-files
         args: ["--maxkb=1024"]
       - id: detect-private-key
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.6.9
+  - repo: local  # ruff and mypy from uv.lock: the same versions as CI
     hooks:
       - id: ruff
-        args: ["--fix"]
+        name: ruff
+        entry: uv run ruff check --fix
+        language: system
+        types_or: [python, pyi]
       - id: ruff-format
-  - repo: local
-    hooks:
+        name: ruff-format
+        entry: uv run ruff format
+        language: system
+        types_or: [python, pyi]
       - id: mypy
         name: mypy
         entry: uv run mypy
