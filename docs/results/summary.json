@@ -775,9 +775,9 @@
     {
       "job": "annotations",
       "month": "2026-10",
-      "rows": 110169442,
-      "seconds": 3281.9,
-      "rows_per_s": 33569
+      "rows": 113029254,
+      "seconds": 3355.6,
+      "rows_per_s": 33684
     },
     {
       "job": "annotations",
@@ -1139,9 +1139,9 @@
     {
       "job": "bronze",
       "month": "2026-10",
-      "rows": 113647913,
-      "seconds": 7081.7,
-      "rows_per_s": 16048
+      "rows": 116250113,
+      "seconds": 7180.0,
+      "rows_per_s": 16191
     },
     {
       "job": "bronze",
@@ -1503,9 +1503,9 @@
     {
       "job": "silver",
       "month": "2026-10",
-      "rows": 100729021,
-      "seconds": 3694.1,
-      "rows_per_s": 27267
+      "rows": 103331221,
+      "seconds": 3790.7,
+      "rows_per_s": 27259
     },
     {
       "job": "silver",
