@@ -1,7 +1,10 @@
 name: ci
 
-# Manual for now: `make check` locally is the gate. Re-enable pull_request/push later.
+# Lint, types and unit tests (no services) on every PR and push to main; ~1 min.
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:

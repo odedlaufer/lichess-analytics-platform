@@ -1,6 +1,7 @@
 """Shared rating rules for the marts (one definition, unit-tested through rating_band_outcomes)."""
 
 from sqlglot import exp
+
 from sqlmesh import macro
 
 
@@ -27,6 +28,4 @@ def rating_gap_bucket(evaluator: object, white: exp.Expression, black: exp.Expre
     -100 means a gap from -100 to -1; -500 means -401 or less; 400 means 400 or more.
     """
     w, b = white.sql(dialect="clickhouse"), black.sql(dialect="clickhouse")
-    return (
-        f"toInt32(least(greatest(floor((toInt32({w}) - toInt32({b})) / 100), -5), 4) * 100)"
-    )
+    return f"toInt32(least(greatest(floor((toInt32({w}) - toInt32({b})) / 100), -5), 4) * 100)"

@@ -155,7 +155,7 @@ def test_force_writes_the_stack_as_it_is(tmp_path: Path) -> None:
     out = tmp_path / "results"
     out.mkdir()
     (out / "benchmark_results.csv").write_text("bench_id\nold\n")
-    answers = {name: "month\n" for name in EXPORTS}
+    answers = dict.fromkeys(EXPORTS, "month\n")
     report = export(fake_stack(answers), out, tmp_path, force=True)
     assert (out / "benchmark_results.csv").read_text() == "month\n"
     assert report["benchmark_results.csv"] == "0 rows (forced from the stack)"
