@@ -13,7 +13,7 @@ from typing import Any
 
 from prefect import flow, get_run_logger
 
-from flows.pipeline import run_stage
+from flows.pipeline import ALERTS, run_stage
 from ops.clickhouse import ClickHouseHTTP
 from ops.months import months_between
 from warehouse.load import TABLES, already_loaded, reconciled_expected_sql, silver_count_sql
@@ -30,7 +30,7 @@ def loaded(ch: ClickHouseHTTP, month: str) -> bool:
     )
 
 
-@flow(name="load-warehouse")
+@flow(name="load-warehouse", **ALERTS)
 def load_warehouse(start: str, end: str, force: bool = False) -> Any:
     logger = get_run_logger()
     ch = ClickHouseHTTP.from_env()
