@@ -10,7 +10,7 @@ PROFILES ?= lake
 ALL_PROFILES := lake spark stream olap orch bi
 COMPOSE := docker compose $(addprefix --profile ,$(PROFILES))
 
-.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench history slice-process slice-finalize month-sliced focus unfocus measure smoke export-results demo bench-cores
+.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench history slice-process slice-finalize month-sliced focus unfocus measure smoke export-results demo bench-cores site
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -189,6 +189,9 @@ demo: ## The whole platform from a fresh clone: DEMO_MONTHS + one chunk of DEMO_
 
 export-results: ## Export run results, reconciliation, benchmarks, DQ and measure reports to docs/results/ (FR-RS1)
 	uv run python -m tools.export_results $(if $(FORCE),--force,)
+
+site: ## Build the results site from docs/results/ into site/ (published by CI on merge)
+	uv run python -m tools.site --out site
 
 ch-load: ## Load a month of silver into core.fct_games with DQ-12 reconciliation: make ch-load M=2016-01
 	uv run python -m warehouse.load --month $(M) $(if $(FORCE),--force,)

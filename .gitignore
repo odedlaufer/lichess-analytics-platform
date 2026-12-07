@@ -32,3 +32,6 @@ derby.log
 # SQLMesh local artefacts (rebuilt automatically)
 sqlmesh/.cache/
 sqlmesh/logs/
+
+# Results site (built by tools/site.py, published by .github/workflows/pages.yml)
+site/
