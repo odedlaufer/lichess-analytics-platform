@@ -18,6 +18,7 @@ from tools.site import (
     month_label,
     nice_max,
     stacked_bar_chart,
+    tour_section,
     tuning,
     variant_name,
 )
@@ -176,7 +177,7 @@ def test_measure_section(results: Path) -> None:
 
 
 def test_build_page(results: Path) -> None:
-    page = build(results)
+    page = build(results, results / "no-media")
     assert "95,640,921" in page  # hero
     assert "95.4M" in page  # largest month tile
     assert "(Oct 2026)" in page
@@ -194,7 +195,7 @@ def test_build_without_optional_files(results: Path) -> None:
     for name in ("benchmark_results.csv", "reconciliation.csv", "gates.json"):
         (results / name).unlink()
     (results / "measure" / "2026-09.json").unlink()
-    page = build(results)
+    page = build(results, results / "no-media")
     assert "No BM-4 results yet." in page
     assert "Every game accounted for" not in page
     assert "A full month inside" not in page
@@ -202,11 +203,29 @@ def test_build_without_optional_files(results: Path) -> None:
 
 
 def test_main_writes_site(results: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    media = tmp_path / "media"
+    media.mkdir()
+    (media / "lichess-tour.mp4").write_bytes(b"mp4")
     monkeypatch.setattr(site, "RESULTS", results)
+    monkeypatch.setattr(site, "MEDIA", media)
     monkeypatch.setattr("sys.argv", ["site", "--out", str(tmp_path / "out")])
     site.main()
-    assert (tmp_path / "out" / "index.html").read_text().startswith("<!DOCTYPE html>")
+    page = (tmp_path / "out" / "index.html").read_text()
+    assert page.startswith("<!DOCTYPE html>")
+    assert 'src="lichess-tour.mp4"' in page
     assert (tmp_path / "out" / ".nojekyll").exists()
+    assert (tmp_path / "out" / "lichess-tour.mp4").read_bytes() == b"mp4"
+    assert not (tmp_path / "out" / "tour-poster.jpg").exists()
+
+
+def test_tour_section(tmp_path: Path) -> None:
+    assert tour_section(tmp_path) == ""
+    (tmp_path / "lichess-tour.mp4").write_bytes(b"")
+    out = tour_section(tmp_path)
+    assert '<h2 id="tour">' in out
+    assert "poster=" not in out
+    (tmp_path / "tour-poster.jpg").write_bytes(b"")
+    assert 'poster="tour-poster.jpg"' in tour_section(tmp_path)
 
 
 def test_build_from_committed_results() -> None:

@@ -14,10 +14,13 @@ import csv
 import html
 import io
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
 RESULTS = Path("docs/results")
+MEDIA = Path("docs/media")  # the video tour (make tour) and its poster frame
+VIDEO, POSTER = "lichess-tour.mp4", "tour-poster.jpg"
 REPO = "https://github.com/odedlaufer/lichess-analytics-platform"
 TIMES = "\N{MULTIPLICATION SIGN}"
 VARIANT_NAMES = {
@@ -94,6 +97,8 @@ th, td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--gri
 th:first-child, td:first-child { text-align: left; }
 th { color: var(--text-secondary); font-weight: 600; }
 .ok { color: var(--good); }
+video { width: 100%; border-radius: 12px; border: 1px solid var(--grid); display: block;
+  background: #000; }
 details summary { cursor: pointer; color: var(--series-1); margin: 10px 0; font-size: 14px; }
 .chart { overflow-x: auto; }
 @media (max-width: 700px) { .chart svg { min-width: 680px; } }
@@ -448,7 +453,19 @@ def tuning(bench: list[dict[str, str]]) -> str:
     return legend + chart + table
 
 
-def build(results: Path = RESULTS) -> str:
+def tour_section(media: Path) -> str:
+    """The recorded tour, if one is in docs/media (the site copies it next to index.html)."""
+    if not (media / VIDEO).exists():
+        return ""
+    poster = f' poster="{POSTER}"' if (media / POSTER).exists() else ""
+    return f"""
+<h2 id="tour">See it run (1.5 min)</h2>
+<p class="note">The running platform: this page, the Superset dashboards on ClickHouse,
+Prefect, the Spark UI and a live reconciliation query. Recorded with <code>make tour</code>.</p>
+<video controls preload="metadata" playsinline{poster} src="{VIDEO}"></video>"""
+
+
+def build(results: Path = RESULTS, media: Path = MEDIA) -> str:
     summary: dict[str, Any] = json.loads((results / "summary.json").read_text())
     months: list[dict[str, Any]] = summary["months"]
     bench = read_csv(results / "benchmark_results.csv")
@@ -532,6 +549,7 @@ game from the published file to the warehouse.</p>
 <div class="hero"><div class="big">{fmt(summary["games_reconciled"])}</div>
 <div class="big-k">games processed and reconciled, Lichess file → lake → ClickHouse</div>
 {tiles_html(tiles)}</div>
+{tour_section(media)}
 
 <h2>How it works</h2>
 <p class="note">Large months stream from Lichess slice by slice: each slice goes through bronze,
@@ -584,8 +602,11 @@ def main() -> None:
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "index.html").write_text(build(RESULTS))
+    (out / "index.html").write_text(build(RESULTS, MEDIA))
     (out / ".nojekyll").write_text("")
+    for name in (VIDEO, POSTER):
+        if (MEDIA / name).exists():
+            shutil.copy(MEDIA / name, out / name)
     print(f"SITE {out / 'index.html'}")
 
 

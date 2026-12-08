@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - docs/results/**
+      - docs/media/**
       - tools/site.py
       - .github/workflows/pages.yml
   workflow_dispatch:
