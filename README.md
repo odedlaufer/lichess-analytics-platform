@@ -2,6 +2,10 @@
 
 [![ci](https://github.com/odedlaufer/lichess-analytics-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/odedlaufer/lichess-analytics-platform/actions/workflows/ci.yml)
 
+[![A 1.5-minute tour of the running platform: results site, Superset dashboards, Prefect, Spark and a live ClickHouse reconciliation query](docs/media/tour-poster.jpg)](https://odedlaufer.github.io/lichess-analytics-platform/#tour)
+
+*1.5-minute tour of the running platform (click to play).*
+
 Batch and real-time analytics on every public Lichess game, built on a laptop: self-managed
 Spark and Delta Lake on S3-compatible storage, Kafka, ClickHouse, SQLMesh, Prefect and Superset.
 A recent month is ~95M games and 211 GiB of raw PGN. The platform reconciles every game from

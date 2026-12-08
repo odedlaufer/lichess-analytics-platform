@@ -10,6 +10,7 @@ repos:
       - id: check-toml
       - id: check-added-large-files
         args: ["--maxkb=1024"]
+        exclude: ^docs/media/  # the video tour (~10 MiB), shown on the results site
       - id: detect-private-key
   - repo: local  # ruff and mypy from uv.lock: the same versions as CI
     hooks:
