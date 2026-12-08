@@ -1,0 +1,26 @@
+{
+  "month": "2026-09",
+  "target": "month-sliced",
+  "exit_code": 0,
+  "minutes": 223.9,
+  "samples": 1758,
+  "peak_mib": {
+    "lichess-clickhouse-1": 2789,
+    "lichess-postgres-1": 216,
+    "lichess-prefect-server-1": 201,
+    "lichess-seaweedfs-1": 1579,
+    "lichess-spark-master-1": 319,
+    "lichess-spark-submit-run": 1640,
+    "lichess-spark-worker-1-1": 2907,
+    "lichess-spark-worker-2-1": 2633,
+    "lichess-superset-1": 298
+  },
+  "peak_total_mib": 12582,
+  "min_mem_available_mib": 827,
+  "oom_kills": [],
+  "disk_free_gib": 186.0,
+  "vm_disk_growth_gib": 32.8,
+  "host_disk_growth_gib": 35.3,
+  "compressed_gib": 27.2,
+  "peak_disk_ratio": 1.3
+}

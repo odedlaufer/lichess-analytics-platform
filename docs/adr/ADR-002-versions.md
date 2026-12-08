@@ -41,7 +41,9 @@ driver 1.26, SeaweedFS 1.17, ClickHouse 0.74, history 0.33, master, Prefect, Pos
 43 MiB left; one executor JVM (3.0 GB RSS for a 2 GB heap) was OOM-killed and Spark re-ran its
 work. Since then: executor heap 1792m and two glibc malloc arenas per executor
 (`spark-defaults.conf`), and `make month-sliced` stops the Spark History Server during the run
-(`make history` starts it).
+(`make history` starts it). Confirmed on a full month, 2026-09 (`make measure`, 3.7 h): 0 OOM
+kills, at least 827 MiB available throughout, sum of container peaks 12.6 GB (not at the same
+moment).
 | Kafka (KRaft) | 4.4.0 | `apache/kafka:4.4.0@sha256:833b867a…9f777e0f` | 0.5 |
 | confluent-kafka (Python) | ≥ 2.6 (locked in `uv.lock`) | `pyproject.toml` | 0.5 |
 | ClickHouse | 26.8.40.7 (26.8 LTS) | `clickhouse/clickhouse-server:26.8.40.7@sha256:6d462904…2330d59` | 0.4 |

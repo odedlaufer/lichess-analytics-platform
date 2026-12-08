@@ -58,7 +58,7 @@ On the laptop (last row of the table) spill went from ~2.7 GiB to 0 and the time
 the sort was not what limited speed. What it saves is temporary disk, which a full month
 measures (`make measure` now samples disk growth; Phase 5 gate).
 
-## 2026-11 end to end (Phase 5 gate run)
+## 2026-11 end to end (first gate run)
 
 `make measure M=2026-11`: 95,146,393 games, 28 GiB compressed, 8 slices, 3 cores per worker,
 no write sort. Peak disk growth 39.4 GiB on the laptop (about 1.4× the compressed file; gate
@@ -67,6 +67,23 @@ single stream at ~0.75 MiB/s. Spark per slice of ~13M games: bronze 5.4 min, sil
 annotations 4.6 (16 min; 29 min for 2026-10 at 2 cores with the write sort). Finalize 2.2 min,
 maintenance 6, ClickHouse load 2.4. One executor OOM-killed (fixed in the memory budget,
 ADR-002); a parallel download option was added (ADR-017).
+
+## 2026-09 end to end (Phase 5 gate run, memory budget)
+
+`make measure M=2026-09` from a fresh `make demo`: 89,616,462 games, 27.2 GiB compressed,
+7 slices, 3 cores per worker, executor heap 1792m with two malloc arenas. Exit 0 in 223.9 min
+(3.7 h). Every slice and the month reconciled exactly (144 games quarantined, all
+`elo_out_of_range`); ClickHouse equal to silver for games, clock and eval stats.
+
+| | 2026-11 (before) | 2026-09 (memory budget) |
+| --- | --- | --- |
+| OOM kills | 1 | **0** |
+| Lowest memory available in the VM | 43 MiB | **827 MiB** |
+| Peak disk growth / compressed file | ~1.4× | **1.3×** (35.3 GiB) |
+| Spark per ~13M-game slice | 16 min | 16.5 min (bronze 5.8, silver 6.0, annotations 4.7) |
+
+Finalize 1.8 min, maintenance 5.8, ClickHouse load 2.3. Spark ran about 2 h of the 3.7; the
+rest the flow waited for the next slice to download.
 
 ## Targets (PRD section 3, set at the end of Phase 1)
 
@@ -78,5 +95,7 @@ ADR-002); a parallel download option was added (ADR-017).
 | Peak disk | 1.09× (2016-01) | < 1.5× compressed |
 | Row-count reconciliation | exact (2013-01, 2016-01) | exact, every month |
 
-The recent-month figure is a linear extrapolation (chunker at ~210 MiB/s over ~200 GB raw,
-bronze at the marginal rate); Phase 5 replaces it with a measurement.
+The recent-month figure was a linear extrapolation (chunker at ~210 MiB/s over ~200 GB raw,
+bronze at the marginal rate). Measured in Phase 5 (2026-09, above): 3.7 h for 89.6M games, of
+which ~2 h Spark from raw PGN to clock and eval stats and the rest waiting on the download;
+peak disk 1.3×; every month reconciled exactly.
