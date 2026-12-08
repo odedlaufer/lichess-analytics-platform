@@ -1,0 +1,189 @@
+"""A guided video tour of the running platform (~1.5 min), for showing the project.
+
+    make tour            # after make demo: records ~/Downloads/lichess-tour.mov
+
+Drives your installed Google Chrome full screen through the results site, the Superset
+dashboards, Prefect, the Spark UI and a live ClickHouse query, with a caption on each part,
+while macOS records the screen (`screencapture -v`, the first time macOS asks to allow screen
+recording for the terminal). NO_RECORD=1 only drives the browser (record it yourself with
+Cmd+Shift+5). Nothing is installed in the project: Playwright comes from uv's cache and uses
+the Chrome you already have.
+"""
+
+import argparse
+import os
+import signal
+import subprocess
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlencode
+
+SITE = "https://odedlaufer.github.io/lichess-analytics-platform/"
+OUT = Path.home() / "Downloads" / "lichess-tour.mov"
+DASHBOARDS = (
+    ("lichess-engagement", "Superset on ClickHouse: engagement, dashboards built from code"),
+    ("lichess-openings", "Openings by rating band and time control"),
+    ("lichess-outcomes", "Ratings and outcomes, queried live from ClickHouse"),
+)
+QUERY = """SELECT month, stage, expected, actual, quarantined, reconciled
+FROM ops.reconciliation FINAL
+WHERE stage IN ('source', 'bronze', 'silver', 'clickhouse')
+ORDER BY month DESC, stage
+LIMIT 16"""
+CAPTION_JS = """text => {
+  let el = document.getElementById('__tour_caption');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = '__tour_caption';
+    el.style.cssText = 'position:fixed;left:32px;bottom:32px;z-index:2147483647;' +
+      'max-width:70vw;padding:14px 22px;border-radius:12px;background:rgba(20,20,20,.86);' +
+      'color:#fff;font:600 22px/1.35 system-ui,-apple-system,sans-serif;' +
+      'box-shadow:0 6px 24px rgba(0,0,0,.25);pointer-events:none';
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+}"""
+
+
+def port(var: str, default: str, env: dict[str, str] | None = None) -> str:
+    return (env if env is not None else os.environ).get(var, default)
+
+
+@dataclass
+class Scene:
+    name: str
+    url: str
+    caption: str
+    seconds: float = 6.0
+    scroll: int = 0  # pixels scrolled over the scene, in steps
+    steps: list[str] = field(default_factory=list)
+
+
+def scenes(env: dict[str, str] | None = None, site: str = SITE) -> list[Scene]:
+    superset = f"http://localhost:{port('SUPERSET_PORT', '28088', env)}"
+    return [
+        Scene("site", site, "336M Lichess games, reconciled one by one: results site",
+              seconds=26, scroll=3200),
+        Scene("login", f"{superset}/login/", "", seconds=0, steps=["login"]),
+        *[
+            Scene(f"dashboard-{slug}", f"{superset}/superset/dashboard/{slug}/", caption,
+                  seconds=10, scroll=900, steps=["superset"])
+            for slug, caption in DASHBOARDS
+        ],
+        Scene("prefect", f"http://localhost:{port('PREFECT_PORT', '24200', env)}/runs",
+              "Prefect: every month is a flow run, with retries and Slack alerts", seconds=7),
+        Scene("spark", f"http://localhost:{port('SPARK_MASTER_UI_PORT', '28080', env)}",
+              "Spark standalone: 2 workers x 3 cores, inside a 12 GB Docker VM", seconds=6),
+        Scene("clickhouse", play_url(env),
+              "Every hand-off counted: source = bronze = silver + quarantine = ClickHouse",
+              seconds=9, steps=["query"]),
+        Scene("end", site, "github.com/odedlaufer/lichess-analytics-platform", seconds=5),
+    ]  # fmt: skip
+
+
+def run_tour(page: Any, plan: list[Scene], env: dict[str, str], log: Callable[[str], None]) -> int:
+    """Play every scene; a scene that fails is logged and skipped. Returns scenes played."""
+    played, signed_in = 0, False
+    for s in plan:
+        if "superset" in s.steps and not signed_in:
+            log(f"TOUR {s.name} skipped: not signed in to Superset")
+            continue
+        try:
+            page.goto(s.url, wait_until="domcontentloaded", timeout=30_000)
+            if "login" in s.steps:
+                login(page, env)
+                signed_in = True
+                log("TOUR signed in to Superset")
+                continue
+            page.wait_for_timeout(2500)  # let charts render
+            if s.caption:
+                page.evaluate(CAPTION_JS, s.caption)
+            if "query" in s.steps:
+                query(page)
+            steps = max(1, int(s.seconds * 4))
+            for _ in range(steps):
+                if s.scroll:
+                    page.mouse.wheel(0, s.scroll / steps)
+                page.wait_for_timeout(250)
+            played += 1
+            log(f"TOUR {s.name} done")
+        except Exception as err:
+            log(f"TOUR {s.name} skipped: {str(err).splitlines()[0]}")
+    return played
+
+
+def login(page: Any, env: dict[str, str]) -> None:
+    page.locator("#username, input[name=username]").first.fill(env["SUPERSET_ADMIN_USER"])
+    page.locator("#password, input[name=password]").first.fill(env["SUPERSET_ADMIN_PASSWORD"])
+    page.keyboard.press("Enter")
+    page.wait_for_url(lambda url: "/login" not in url, timeout=20_000)
+
+
+def play_url(env: dict[str, str] | None = None) -> str:
+    """ClickHouse Play, signed in through the URL (the page then drops the password from it)."""
+    e = env if env is not None else dict(os.environ)
+    q = urlencode(
+        {"user": e.get("CLICKHOUSE_USER", "default"), "password": e.get("CLICKHOUSE_PASSWORD", "")}
+    )
+    return f"http://localhost:{port('CLICKHOUSE_HTTP_PORT', '28123', e)}/play?{q}"
+
+
+def query(page: Any) -> None:
+    page.click("#query")
+    page.fill("#query", "")
+    page.keyboard.type(QUERY, delay=12)
+    page.click("#run")
+    page.wait_for_timeout(1500)
+
+
+def record(out: Path) -> subprocess.Popen[bytes]:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.unlink(missing_ok=True)
+    return subprocess.Popen(["screencapture", "-v", "-C", str(out)])
+
+
+def stop_recording(proc: subprocess.Popen[bytes]) -> None:
+    proc.send_signal(signal.SIGINT)  # like Ctrl+C: screencapture saves the file
+    proc.wait(timeout=60)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--no-record", action="store_true")
+    parser.add_argument("--site", default=SITE)
+    parser.add_argument("--only", nargs="*", help="scene names, e.g. site clickhouse")
+    parser.add_argument("--headless", action="store_true", help="test run, bundled Chromium")
+    args = parser.parse_args()
+
+    from playwright.sync_api import sync_playwright  # type: ignore[import-not-found,unused-ignore]
+
+    env = dict(os.environ)
+    plan = [s for s in scenes(env, args.site) if not args.only or s.name in args.only]
+    with sync_playwright() as pw:
+        if args.headless:
+            browser = pw.chromium.launch()
+            context = browser.new_context(viewport={"width": 1440, "height": 900})
+        else:
+            browser = pw.chromium.launch(
+                channel="chrome", headless=False, args=["--start-fullscreen"]
+            )
+            context = browser.new_context(no_viewport=True)
+        page = context.new_page()
+        page.goto(plan[0].url, wait_until="domcontentloaded")
+        time.sleep(2)  # the window settles into full screen before recording starts
+        rec = None if args.no_record or args.headless else record(args.out)
+        try:
+            played = run_tour(page, plan, env, print)
+        finally:
+            if rec:
+                stop_recording(rec)
+            browser.close()
+    print(f"TOUR {played} scenes" + ("" if not rec else f"; video: {args.out}"))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,12 @@
+{
+  "dashboards_p95_ms": 44,
+  "dashboards_games": 134900000,
+  "live_p95_s": 1.27,
+  "live_hours": 6,
+  "live_uptime_pct": 100.0,
+  "replay_duplicates": 0,
+  "sources": {
+    "dashboards": "Phase 3 gate, make bi-latency: Superset query p95 from ClickHouse query_log",
+    "live": "Phase 4 gate, make live-gate HOURS=6 (ADR-016)"
+  }
+}

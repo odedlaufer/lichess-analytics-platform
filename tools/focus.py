@@ -2,11 +2,12 @@
 
     make focus     stop every other running container (any project), remember which, start ours
     make unfocus   stop ours, start exactly the containers `make focus` stopped
+    make open      open every UI of the platform in the browser
 
 Other containers are stopped, never removed: their data and settings stay. The list lives in
 data/focus/paused.json; a second `make focus` adds to it, so nothing is forgotten.
 
-    uv run python -m tools.focus pause | resume | status
+    uv run python -m tools.focus pause | resume | status | open
 """
 
 import argparse
@@ -14,6 +15,7 @@ import json
 import os
 import subprocess
 import sys
+import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -26,6 +28,7 @@ LINKS = (
     ("Spark History Server", "SPARK_HISTORY_UI_PORT", "28180", ""),
     ("ClickHouse SQL", "CLICKHOUSE_HTTP_PORT", "28123", "/play"),
 )
+SITE = "https://odedlaufer.github.io/lichess-analytics-platform/"
 
 Docker = Callable[..., str]
 
@@ -98,11 +101,22 @@ def resume(path: Path, run: Docker = docker) -> dict[str, Any]:
     return {"started": start, "missing": missing}
 
 
-def links() -> list[str]:
+def urls() -> list[tuple[str, str]]:
     return [
-        f"  {label:<22} http://localhost:{os.environ.get(var, default)}{suffix}"
+        (label, f"http://localhost:{os.environ.get(var, default)}{suffix}")
         for label, var, default, suffix in LINKS
     ]
+
+
+def links() -> list[str]:
+    return [f"  {label:<22} {url}" for label, url in urls()]
+
+
+def open_all(opener: Callable[[str], Any] = webbrowser.open) -> None:
+    """The results site and every UI, one browser tab each (Superset first: the dashboards)."""
+    for label, url in [*urls(), ("Results site", SITE)]:
+        opener(url)
+        print(f"OPEN {label:<22} {url}")
 
 
 def status(path: Path, run: Docker = docker) -> None:
@@ -118,10 +132,13 @@ def status(path: Path, run: Docker = docker) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("action", choices=["pause", "resume", "status"])
+    parser.add_argument("action", choices=["pause", "resume", "status", "open"])
     args = parser.parse_args()
     path = state_path()
     try:
+        if args.action == "open":
+            open_all()
+            return
         {"pause": pause, "resume": resume, "status": status}[args.action](path)
     except subprocess.CalledProcessError as err:
         print(f"docker {' '.join(err.cmd[1:3])} failed: {err.stderr.strip()}")

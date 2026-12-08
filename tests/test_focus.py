@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.focus import links, merge, others, pause, resume, running
+from tools.focus import SITE, links, merge, open_all, others, pause, resume, running, urls
 
 
 class FakeDocker:
@@ -82,3 +82,11 @@ def test_resume_without_state_does_nothing(tmp_path: Path) -> None:
 def test_links_use_configured_ports(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SUPERSET_PORT", "39999")
     assert any("http://localhost:39999" in line for line in links())
+
+
+def test_open_all_opens_every_ui_and_the_site(capsys: pytest.CaptureFixture[str]) -> None:
+    opened: list[str] = []
+    open_all(opened.append)
+    assert opened == [url for _, url in urls()] + [SITE]
+    assert opened[0].startswith("http://localhost:")  # Superset first
+    assert capsys.readouterr().out.count("OPEN ") == len(opened)
