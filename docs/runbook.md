@@ -112,8 +112,11 @@ Symptoms: `ExecutorLostFailure`, `exit code 137`, or `Out of memory: Killed proc
 ## End of a session
 
 ```bash
-make destroy    # exports results to docs/results/, then deletes containers, volumes, images, data/
-make unfocus    # restarts the other projects' containers
+make destroy    # exports results to docs/results/, deletes containers, volumes, images, data/,
+                # and restarts the other projects' containers that make focus stopped
 ```
+
+To keep the data for next time instead: `make stop` (restarts the other containers), later
+`make start`.
 
 Commit `docs/results/` afterwards: it is the only thing that outlives the session (ADR-018).

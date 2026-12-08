@@ -67,13 +67,16 @@ Requires Docker (12 GB of memory for the VM), Python 3.12, [uv](https://docs.ast
 
 ```bash
 make demo       # ~15 min: builds the stack, processes 2013-01..03 + a sample of 2026-10, dashboards
+make open       # dashboards, Prefect, Spark, ClickHouse and the results site in the browser
+make stop       # stop it, data kept (make start: run it again)
 make destroy    # exports results, removes every container, volume, image and data/ (0 GB left)
 ```
 
-`make demo` stops other projects' containers for the duration (`make focus`); `make unfocus`
-restarts them. Other entry points: `make month M=2016-01` (whole month), `make month-sliced
-M=2026-11` (large month), `make measure M=…`, `make bench-cores`, `make export-results`,
-`make test` (unit tests, no services), `make help`. When something fails: [runbook](docs/runbook.md).
+While it runs, other projects' containers are stopped (it needs the Docker VM's memory);
+`make stop` and `make destroy` restart them. `make help` shows these commands; `make help-all`
+every target, e.g. `make month M=2016-01` (whole month), `make month-sliced M=2026-11` (large
+month), `make measure M=…`, `make bench-cores`, `make test` (unit tests, no services). When
+something fails: [runbook](docs/runbook.md).
 
 | Service | URL |
 | --- | --- |

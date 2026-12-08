@@ -10,10 +10,37 @@ PROFILES ?= lake
 ALL_PROFILES := lake spark stream olap orch bi
 COMPOSE := docker compose $(addprefix --profile ,$(PROFILES))
 
-.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench history slice-process slice-finalize month-sliced focus unfocus measure smoke export-results demo bench-cores site alert-test
+.PHONY: help setup lint format typecheck check test test-integration up up-all down down-all ps buckets topics ch-ddl build spark-smoke gate download chunk bronze test-spark month backfill live bench history slice-process slice-finalize month-sliced focus unfocus measure smoke export-results demo bench-cores site alert-test help-all start stop status open tour
 
-help: ## Show targets
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+help: ## The showcase commands (make help-all: every target)
+	@echo "Lichess Analytics Platform: fresh clone -> running platform -> nothing left on disk"
+	@echo ""
+	@printf '  \033[36m%-14s\033[0m %s\n' \
+		"make demo" "build and start it, process demo months and a 2026 sample, dashboards (~15 min)" \
+		"make open" "open the dashboards, Prefect, Spark, ClickHouse and the results site" \
+		"make status" "what is running, and the links" \
+		"make stop" "stop it (data kept) and restart the other projects' containers" \
+		"make start" "start it again after make stop" \
+		"make destroy" "delete everything it created (0 GB left), restart the other containers"
+	@echo ""
+	@echo "  Other projects' containers are stopped while it runs (12 GB of Docker memory) and"
+	@echo "  restarted afterwards. Every target: make help-all"
+
+help-all: ## Every target
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+start: focus ## Start the platform again after make stop (stops other projects' containers)
+
+stop: unfocus ## Stop the platform (data kept) and restart the other projects' containers
+
+status: ## What is running, and the links
+	@uv run python -m tools.focus status
+
+tour: ## Record a ~1.5 min video tour of the running platform (after make demo) to ~/Downloads/lichess-tour.mov [NO_RECORD=1]
+	uv run --with playwright python -m tools.tour $(if $(NO_RECORD),--no-record,)
+
+open: ## Open the dashboards, Prefect, Spark, ClickHouse and the results site in the browser
+	@uv run python -m tools.focus open
 
 setup: ## Install deps and git hooks
 	uv sync
@@ -167,9 +194,11 @@ destroy: ## Export results, then delete ALL of this project's data: containers, 
 	@df -h . | tail -1 | awk '{print "disk free before: " $$4}'
 	docker compose $(addprefix --profile ,$(ALL_PROFILES)) --profile tools down -v --rmi all --remove-orphans
 	-@docker rm -f lichess-measure-probe > /dev/null 2>&1
+	@# before data/ goes: it holds the list of containers make focus stopped
+	-@uv run python -m tools.focus resume
 	rm -rf data
 	@uv run python -m tools.destroy_check
-	@echo "destroyed. Commit docs/results/ if it changed. Rebuild: make demo (or make up-all && make backfill)"
+	@echo "destroyed. Commit docs/results/ if it changed. Rebuild: make demo"
 
 DEMO_MONTHS ?= 2013-01 2013-02 2013-03
 DEMO_SAMPLE ?= 2026-10
@@ -185,7 +214,7 @@ demo: ## The whole platform from a fresh clone: DEMO_MONTHS + one chunk of DEMO_
 	@$(MAKE) --no-print-directory dashboards
 	@if [ -n "$(LIVE)" ]; then $(MAKE) --no-print-directory live-tracked && $(MAKE) --no-print-directory live MINUTES=5; fi
 	@uv run python -m tools.focus status
-	@echo "demo ready. When done: make destroy (frees everything), then make unfocus"
+	@echo "demo ready: make open. When done: make stop (keeps data) or make destroy (0 GB left)"
 
 export-results: ## Export run results, reconciliation, benchmarks, DQ and measure reports to docs/results/ (FR-RS1)
 	uv run python -m tools.export_results $(if $(FORCE),--force,)
