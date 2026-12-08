@@ -11,9 +11,9 @@ the published file to the warehouse, and leaves nothing on disk when it is not r
 
 | | |
 | --- | --- |
-| Games processed and reconciled | **336,113,815** across 52 months (2013–2016, 2017-01, 2017-04, 2026-10, 2026-11), exact at every layer: Lichess count → lake bronze → silver (+ quarantine) → ClickHouse ([per month](docs/reconciliation.md), [data](docs/results/reconciliation.csv)) |
+| Games processed and reconciled | **425,730,277** across 53 months (2013–2016, 2017-01, 2017-04, 2026-09, 2026-10, 2026-11), exact at every layer: Lichess count → lake bronze → silver (+ quarantine) → ClickHouse ([per month](docs/reconciliation.md), [data](docs/results/reconciliation.csv)) |
 | Largest month | 2026-10: 95,395,628 games, 211 GiB raw, processed slice by slice in an 11.7 GB Docker VM |
-| Peak disk for a recent month | ~1.4× the compressed file (target < 1.5×), no manual cleanup ([measure](docs/results/measure/2026-11.json)) |
+| A full recent month, measured | 2026-09: 89,616,462 games in 3.7 h; peak disk 1.3× the compressed file (target < 1.5×), 0 OOM kills, at least 827 MiB of memory left in the VM ([measure](docs/results/measure/2026-09.json)) |
 | Spark per 13M-game slice | 16 min, down from 29: header-only parse 1.58×, 3 cores per worker 1.53×, no sort before partitioned writes (spill 2.7 GiB → 0) ([benchmarks](docs/benchmark.md)) |
 | Bronze throughput | ~88 MiB/s of raw PGN on recent months, 2.6× the Phase 1 baseline |
 | Dashboards | p95 44 ms per query on 134.9M games (Phase 3) |
@@ -94,9 +94,10 @@ every decision: [`docs/adr/`](docs/adr).
 
 ## Status
 
-Phases 0–4 complete (stack, lake, warehouse and dashboards, live path). Phase 5 (scale and
-tuning) nearly complete: a third recent month as the final gate run and the benchmark report
-remain. Phase 6 (hardening and launch) in progress.
+Phases 0–5 complete (stack, lake, warehouse and dashboards, live path, scale and tuning: three
+recent ~90M-game months, the last one the clean gate run). Phase 6 (hardening and launch) in
+progress: CI, runbook, failure alerts, the results site and `make demo` / `make destroy` are
+done; the ops dashboard, fault injection and the remaining alert rules are next.
 
 ## License
 
