@@ -123,3 +123,17 @@ def test_dashboards_skipped_when_login_fails() -> None:
 def test_caption_script_is_one_function() -> None:
     assert CAPTION_JS.startswith("text => {")
     assert Scene("x", "u", "c").seconds == 6.0
+
+
+def test_convert_to_mp4_that_plays_everywhere() -> None:
+    from pathlib import Path
+
+    from tools.tour import convert_cmd
+
+    cmd = convert_cmd("ffmpeg", Path("in.webm"), Path("out.mp4"), 1.234)
+    assert cmd[0] == "ffmpeg"
+    assert cmd[cmd.index("-ss") + 1] == "1.23"  # skips the blank first page
+    assert cmd.index("-ss") < cmd.index("-i")
+    assert cmd[cmd.index("-c:v") + 1] == "libx264"
+    assert cmd[cmd.index("-pix_fmt") + 1] == "yuv420p"  # QuickTime needs 4:2:0
+    assert cmd[-1] == "out.mp4"
