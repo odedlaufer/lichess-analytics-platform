@@ -1,19 +1,20 @@
 """A guided video tour of the running platform (~1.5 min), for showing the project.
 
-    make tour            # after make demo: records ~/Downloads/lichess-tour.mov
+    make tour            # after make demo: ~/Downloads/lichess-tour.mp4   [SHOW=1: watch it]
 
-Drives your installed Google Chrome full screen through the results site, the Superset
-dashboards, Prefect, the Spark UI and a live ClickHouse query, with a caption on each part,
-while macOS records the screen (`screencapture -v`, the first time macOS asks to allow screen
-recording for the terminal). NO_RECORD=1 only drives the browser (record it yourself with
-Cmd+Shift+5). Nothing is installed in the project: Playwright comes from uv's cache and uses
-the Chrome you already have.
+Drives your installed Google Chrome through the results site, the Superset dashboards,
+Prefect, the Spark UI and a live ClickHouse query, with a caption on each part. Playwright
+records the browser itself (no screen recording, no macOS permission; it runs in the
+background unless SHOW=1), and a bundled ffmpeg turns the recording into an H.264 .mp4 that
+QuickTime, LinkedIn and GitHub play. Nothing is installed in the project: Playwright and
+ffmpeg come from uv's cache, and the browser is the Chrome you already have.
 """
 
 import argparse
 import os
-import signal
+import shutil
 import subprocess
+import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -22,7 +23,8 @@ from typing import Any
 from urllib.parse import urlencode
 
 SITE = "https://odedlaufer.github.io/lichess-analytics-platform/"
-OUT = Path.home() / "Downloads" / "lichess-tour.mov"
+OUT = Path.home() / "Downloads" / "lichess-tour.mp4"
+SIZE = {"width": 1440, "height": 900}
 DASHBOARDS = (
     ("lichess-engagement", "Superset on ClickHouse: engagement, dashboards built from code"),
     ("lichess-openings", "Openings by rating band and time control"),
@@ -65,7 +67,7 @@ class Scene:
 def scenes(env: dict[str, str] | None = None, site: str = SITE) -> list[Scene]:
     superset = f"http://localhost:{port('SUPERSET_PORT', '28088', env)}"
     return [
-        Scene("site", site, "336M Lichess games, reconciled one by one: results site",
+        Scene("site", site, "Every Lichess game, reconciled one by one: the results site",
               seconds=26, scroll=3200),
         Scene("login", f"{superset}/login/", "", seconds=0, steps=["login"]),
         *[
@@ -139,50 +141,56 @@ def query(page: Any) -> None:
     page.wait_for_timeout(1500)
 
 
-def record(out: Path) -> subprocess.Popen[bytes]:
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.unlink(missing_ok=True)
-    return subprocess.Popen(["screencapture", "-v", "-C", str(out)])
-
-
-def stop_recording(proc: subprocess.Popen[bytes]) -> None:
-    proc.send_signal(signal.SIGINT)  # like Ctrl+C: screencapture saves the file
-    proc.wait(timeout=60)
+def convert_cmd(ffmpeg: str, src: Path, dst: Path, skip_s: float) -> list[str]:
+    """WebM from Playwright -> H.264 .mp4 that plays everywhere; drops the blank first page."""
+    return [
+        ffmpeg, "-y", "-loglevel", "error", "-ss", f"{skip_s:.2f}", "-i", str(src),
+        "-vf", "fps=30", "-c:v", "libx264", "-preset", "slow", "-crf", "18",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(dst),
+    ]  # fmt: skip
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=OUT)
-    parser.add_argument("--no-record", action="store_true")
+    parser.add_argument("--show", action="store_true", help="show the browser while recording")
     parser.add_argument("--site", default=SITE)
     parser.add_argument("--only", nargs="*", help="scene names, e.g. site clickhouse")
-    parser.add_argument("--headless", action="store_true", help="test run, bundled Chromium")
+    parser.add_argument("--browser-path", help="a Chromium binary instead of installed Chrome")
     args = parser.parse_args()
 
+    import imageio_ffmpeg  # type: ignore[import-not-found,unused-ignore]
     from playwright.sync_api import sync_playwright  # type: ignore[import-not-found,unused-ignore]
 
     env = dict(os.environ)
     plan = [s for s in scenes(env, args.site) if not args.only or s.name in args.only]
-    with sync_playwright() as pw:
-        if args.headless:
-            browser = pw.chromium.launch()
-            context = browser.new_context(viewport={"width": 1440, "height": 900})
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+        launch: dict[str, Any] = {"headless": not args.show}
+        if args.browser_path:
+            launch["executable_path"] = args.browser_path
         else:
-            browser = pw.chromium.launch(
-                channel="chrome", headless=False, args=["--start-fullscreen"]
-            )
-            context = browser.new_context(no_viewport=True)
+            launch["channel"] = "chrome"
+        browser = pw.chromium.launch(**launch)
+        context = browser.new_context(
+            viewport=SIZE, record_video_dir=tmp, record_video_size=SIZE, device_scale_factor=1
+        )
+        started = time.monotonic()
         page = context.new_page()
-        page.goto(plan[0].url, wait_until="domcontentloaded")
-        time.sleep(2)  # the window settles into full screen before recording starts
-        rec = None if args.no_record or args.headless else record(args.out)
-        try:
-            played = run_tour(page, plan, env, print)
-        finally:
-            if rec:
-                stop_recording(rec)
-            browser.close()
-    print(f"TOUR {played} scenes" + ("" if not rec else f"; video: {args.out}"))
+        page.goto(plan[0].url, wait_until="load")  # so the video does not open on a blank page
+        skip = time.monotonic() - started
+        played = run_tour(page, plan, env, print)
+        video = Path(page.video.path())
+        context.close()  # writes the video
+        browser.close()
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        cmd = convert_cmd(imageio_ffmpeg.get_ffmpeg_exe(), video, args.out, skip)
+        if subprocess.run(cmd).returncode != 0:
+            fallback = args.out.with_suffix(".webm")
+            shutil.copy(video, fallback)
+            print(f"TOUR mp4 conversion failed; kept the WebM: {fallback}")
+            return
+    mib = args.out.stat().st_size / 2**20
+    print(f"TOUR {played} scenes; video: {args.out} ({mib:.0f} MiB)")
 
 
 if __name__ == "__main__":

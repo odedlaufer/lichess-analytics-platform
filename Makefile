@@ -36,8 +36,10 @@ stop: unfocus ## Stop the platform (data kept) and restart the other projects' c
 status: ## What is running, and the links
 	@uv run python -m tools.focus status
 
-tour: ## Record a ~1.5 min video tour of the running platform (after make demo) to ~/Downloads/lichess-tour.mov [NO_RECORD=1]
-	uv run --with playwright python -m tools.tour $(if $(NO_RECORD),--no-record,)
+TOUR_DEPS := --with playwright --with imageio-ffmpeg
+tour: ## Record a ~1.5 min video tour of the running platform (after make demo) to ~/Downloads/lichess-tour.mp4 [SHOW=1: watch it]
+	@uv run -q $(TOUR_DEPS) python -m playwright install ffmpeg
+	uv run -q $(TOUR_DEPS) python -m tools.tour $(if $(SHOW),--show,)
 
 open: ## Open the dashboards, Prefect, Spark, ClickHouse and the results site in the browser
 	@uv run python -m tools.focus open
